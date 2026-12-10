@@ -273,3 +273,10 @@ h3.sub small{color:var(--quiet);font-weight:400}
 .quote figcaption{font-size:12px;color:var(--muted);margin-top:6px}
 .quote-row{display:flex;align-items:flex-start;gap:6px;margin-bottom:8px}
 .quote-row .quote{flex:1}
+/* Erişilebilirlik: sahne üstündeki görünmez dokunma alanları */
+.hotspots{position:absolute;inset:0;pointer-events:none;z-index:1}
+.edit-banner{z-index:2}
+.hotspot{position:absolute;pointer-events:auto;background:transparent;border:0;padding:0;margin:0;border-radius:6px;-webkit-tap-highlight-color:transparent;cursor:pointer}
+.hotspot:focus{outline:none}
+.hotspot:focus-visible{outline:2px solid var(--accent);outline-offset:1px;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}

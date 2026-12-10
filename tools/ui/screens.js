@@ -93,7 +93,7 @@ function viewHome(){
   <div class="eyebrow">${dateLine()}</div>
   <div class="title-row"><h1>${room.name}</h1><button class="pill" data-act="rooms">${ic('door',18)}Odalar</button></div>
   <div class="scene-card ${UI.edit?'editing':''}">
-    <canvas id="scene" aria-label="${room.name} sahnesi"></canvas>
+    <canvas id="scene" role="img" aria-label="${room.name} sahnesi. Eşyalara dokunarak ya da ekran okuyucuyla gezerek kullanabilirsin."></canvas>
     ${UI.edit?`<div class="edit-banner">Değiştirmek istediğin eşyaya dokun <button data-act="edit">Bitti</button></div>`:''}
   </div>
   <div class="tools">

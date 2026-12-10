@@ -130,6 +130,37 @@ const Scene=(()=>{
       for(const h of hotspots) if(h.slot){ g.strokeStyle=now?'rgba(242,183,102,.95)':'rgba(242,183,102,.55)'; g.setLineDash([2,2]); g.lineWidth=1; g.strokeRect(h.x+.5,h.y+.5,h.w-1,h.h-1); g.setLineDash([]); }
     }
     blit();
+    syncA11y();
+  }
+  /* Erişilebilirlik: tuval ekran okuyucuya görünmez. Her dokunma alanı için tuvalin üstüne
+     aynı yere, görünmez ama odaklanabilir ve etiketli bir düğme konur. Yalnızca alanlar değişince yenilenir. */
+  const HINT={bookcase:'Kitaplığımı aç',tbr:'Okunacakları göster',table:'Okuduğum kitap',lamp:'Lambayı aç ya da kapat',view:'Havayı değiştir',
+    cat:'Yol arkadaşın, sev',tv:'İzlediğimi aç',tapes:'İzlediklerimi aç',planrack:'İzleyeceklerimi aç',posters:'Favori yaptığın yapımların afişleri burada',music:'Ses ayarları',lights:'Işıkları değiştir'};
+  let a11yKey='';
+  function a11yLabel(h){
+    if(UI.edit) return h.slot?h.label+': değiştir':h.id==='cat'?h.label+': yol arkadaşını değiştir':h.label;
+    if(h.id==='bookcase') return 'Kitaplık, '+readBooks().length+' kitap. '+HINT.bookcase;
+    if(h.id==='tbr') return 'Okunacaklar yığını, '+plannedBooks().length+' kitap';
+    if(h.id==='lamp') return 'Lamba, '+(S.rooms[UI.room].lightOn?'açık':'kapalı')+'. '+HINT.lamp;
+    return h.label+'. '+(HINT[h.id]||'Değiştir');
+  }
+  function syncA11y(){
+    const card=canvas&&canvas.parentElement; if(!card) return;
+    const list=hotspots.map(h=>({h,label:a11yLabel(h)}));
+    const key=UI.room+'|'+UI.edit+'|'+list.map(x=>[x.h.id,x.h.x,x.h.y,x.h.w,x.h.h,x.label].join(',')).join(';');
+    if(key===a11yKey&&card.querySelector('.hotspots')) return;
+    a11yKey=key;
+    let layer=card.querySelector('.hotspots');
+    if(!layer){ layer=document.createElement('div'); layer.className='hotspots'; card.appendChild(layer); }
+    layer.innerHTML='';
+    // çizim sırasıyla eklenir: sonra çizilen üstte kalır, dokunuşlar tuvaldekiyle aynı alana gider
+    for(const {h,label} of list){
+      const b=document.createElement('button');
+      b.type='button'; b.className='hotspot'; b.setAttribute('aria-label',label);
+      Object.assign(b.style,{left:(h.x/SW*100)+'%',top:(h.y/SH*100)+'%',width:(h.w/SW*100)+'%',height:(h.h/SH*100)+'%'});
+      b.addEventListener('click',e=>{ e.stopPropagation(); onHotspot(h); });
+      layer.appendChild(b);
+    }
   }
   function blit(){
     if(!view||!buf) return;
@@ -157,7 +188,7 @@ const Scene=(()=>{
     if(S.prefs.animations){ if(!running){ running=true; raf=requestAnimationFrame(loop);} } else stop();
   }
   function stop(){ running=false; cancelAnimationFrame(raf); }
-  function unmount(){ stop(); canvas=null; view=null; }
+  function unmount(){ stop(); canvas=null; view=null; a11yKey=''; }
   return {
     mount, unmount, stop,
     redraw(){ if(canvas) drawRoom(); },
