@@ -16,6 +16,7 @@ function freshState(){
     rooms:Object.fromEntries(ROOM_ORDER.map(k=>[k,freshRoom(k)])),
     lastRoom:'reading',
     companion:{itemId:'cat_tabby',name:'Mırnav'},
+    session:null,
     prefs:{ soundOn:true, weather:'rain', sky:'night', animations:true, shelfSort:'date', intro:false, lastBackupAt:null }
   };
   award(s,'welcome',ECONOMY.welcome,'welcome');
@@ -61,6 +62,15 @@ function normalize(raw){
   const c=s.companion||{};
   out.companion={itemId:(ITEM[c.itemId]&&(ITEM[c.itemId].price===0||out.owned.some(o=>o.itemId===c.itemId)))?c.itemId:'cat_tabby',name:String(c.name||'Mırnav').slice(0,24)};
   out.prefs={...out.prefs,...(s.prefs||{})};
+  // Okuma notları: biçim düzeltilir, uzunluklar sınırlanır.
+  for(const r of out.reading){
+    if(r.note!=null) r.note=String(r.note).slice(0,NOTE_MAX);
+    r.quotes=(Array.isArray(r.quotes)?r.quotes:[]).filter(q=>q&&q.text).slice(0,200).map(q=>({id:String(q.id||uid('q')),text:String(q.text).slice(0,QUOTE_MAX),page:Number(q.page)>0?Math.round(Number(q.page)):null,at:q.at||out.createdAt}));
+    r.sessions=(Array.isArray(r.sessions)?r.sessions:[]).filter(x=>x&&Number(x.minutes)>0).map(x=>({at:x.at,minutes:clamp(Math.round(Number(x.minutes)),1,SESSION_MAX)}));
+    if(r.page!=null) r.page=Number(r.page)>0?Math.round(Number(r.page)):null;
+  }
+  const ss=s.session;
+  out.session=ss&&out.reading.some(r=>r.id===ss.entryId)&&!isNaN(Date.parse(ss.startedAt))?{entryId:ss.entryId,startedAt:ss.startedAt}:null;
   return out;
 }
 
@@ -113,15 +123,70 @@ function finishBook(entry){
   const book=S.books[entry.bookId];
   entry.status='read'; entry.finishedAt=nowISO(); entry.readCount=(entry.readCount||0)+1;
   entry.verification={method:'self',at:nowISO()};
-  if(!ECONOMY.interimRewards||bookRewarded(book)) return 0;
+  if(!ECONOMY.interimRewards||bookRewarded(book)) return noteReward(entry);
   const [baseKey]=rewardKeys(book,'base'), [pageKey]=rewardKeys(book,'page');
   let gained=award(S,'read_base',ECONOMY.readBase,baseKey);
   // Sayfa bonusu 0 olsa bile deftere yazılır; sonradan sayfa sayısıyla yeniden ekleyip bonus almak mümkün olmaz.
   const pb=pageBonus(book.pageCount);
   if(!hasRef(pageKey)){ S.ledger.push({id:uid('t'),at:nowISO(),amount:pb,reason:'page_bonus',refKey:pageKey}); gained+=pb; }
-  return gained;
+  return gained+noteReward(entry);
 }
+
+/* ---------- Not, alıntı, sayfa, okuma seansı ---------- */
+const NOTE_MAX=1000, QUOTE_MAX=500, SESSION_MAX=600;
+const noteKey=book=>'note:'+bookKey(book);
+const noteRewarded=(book,s=S)=>hasRef(noteKey(book),s);
+const deservesNoteBonus=entry=>String(entry.note||'').trim().length>=ECONOMY.noteMin||(entry.quotes||[]).some(q=>String(q.text).trim().length>=ECONOMY.quoteMin);
+/* Bonus yalnızca raftaki (okunmuş) kitaba ve kitap başına bir kez verilir. */
+function noteReward(entry){
+  if(entry.status!=='read'||!deservesNoteBonus(entry)) return 0;
+  return award(S,'note_bonus',ECONOMY.noteBonus,noteKey(S.books[entry.bookId]));
+}
+function setNote(entry,text){
+  entry.note=String(text||'').trim().slice(0,NOTE_MAX)||null;
+  return noteReward(entry);
+}
+function addQuote(entry,text,page){
+  text=String(text||'').trim().slice(0,QUOTE_MAX);
+  if(!text) throw new Error('Alıntıyı yaz.');
+  entry.quotes=entry.quotes||[];
+  if(entry.quotes.length>=200) throw new Error('Bu kitap için alıntı defteri doldu.');
+  const book=S.books[entry.bookId];
+  const p=Math.round(Number(page));
+  entry.quotes.push({id:uid('q'),text,page:p>0&&(!book.pageCount||p<=book.pageCount)?p:null,at:nowISO()});
+  return noteReward(entry);
+}
+function removeQuote(entry,id){ entry.quotes=(entry.quotes||[]).filter(q=>q.id!==id); }
+function setPage(entry,page){
+  const book=S.books[entry.bookId];
+  const p=Math.round(Number(String(page).replace(/\D/g,'')));
+  if(!(p>0)){ entry.page=null; return; }
+  entry.page=Math.min(p,book.pageCount||5000);
+}
+const progress=entry=>{ const b=S.books[entry.bookId]; return b&&b.pageCount&&entry.page?clamp(entry.page/b.pageCount,0,1):null; };
+const minutesRead=entry=>(entry.sessions||[]).reduce((t,x)=>t+x.minutes,0);
+function startSession(entry,now=Date.now()){
+  if(S.session) throw new Error('Zaten bir okuma seansı açık.');
+  if(entry.status==='planned') startReading(entry);
+  if(entry.status!=='reading') throw new Error('Rafındaki bir kitap için seans açılmaz.');
+  S.session={entryId:entry.id,startedAt:new Date(now).toISOString()};
+  return S.session;
+}
+/* Seans biter: süre (dakika) kitaba yazılır, istenirse kalınan sayfa güncellenir. Seans jeton vermez. */
+function endSession({page}={},now=Date.now()){
+  const ss=S.session; if(!ss) return null;
+  S.session=null;
+  const entry=S.reading.find(r=>r.id===ss.entryId); if(!entry) return null;
+  const minutes=clamp(Math.round((now-Date.parse(ss.startedAt))/60000),0,SESSION_MAX);
+  entry.sessions=entry.sessions||[];
+  if(minutes>=1) entry.sessions.push({at:ss.startedAt,minutes});
+  if(page!=null&&String(page).trim()!=='') setPage(entry,page);
+  return {entry,minutes};
+}
+const sessionEntry=()=>S.session?S.reading.find(r=>r.id===S.session.entryId)||null:null;
+const allQuotes=()=>S.reading.flatMap(r=>(r.quotes||[]).map(q=>({...q,entryId:r.id,book:S.books[r.bookId]}))).filter(q=>q.book).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 function removeBook(entry){
+  if(S.session&&S.session.entryId===entry.id) S.session=null;
   S.reading=S.reading.filter(r=>r!==entry);
   delete S.books[entry.bookId]; // R-EKO-03: kazanılan jeton defterde kalır
 }

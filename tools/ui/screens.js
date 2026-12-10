@@ -20,6 +20,8 @@ const ICON={
   save:'<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/>',
   search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
   barcode:'<path d="M4 6v12M7 6v12M10 6v12M14 6v12M16 6v12M20 6v12"/>',
+  clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  quote:'<path d="M7 11h4v6H5v-4a6 6 0 013-5M15 11h4v6h-6v-4a6 6 0 013-5"/>',
   star:'<path d="M12 4l2.4 5 5.6.6-4.2 3.8 1.2 5.6L12 16.3 7 19l1.2-5.6L4 9.6 9.6 9z"/>',
 };
 const ic=(n,s=20)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
@@ -59,6 +61,11 @@ function bumpCoins(gained){
   el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
   if(gained>0){ const f=document.createElement('div'); f.className='coin-float'; f.textContent='+'+gained; el.appendChild(f); setTimeout(()=>f.remove(),1400); }
 }
+const sessionClock=startedAt=>{ const s=Math.max(0,Math.floor((Date.now()-Date.parse(startedAt))/1000)); const h=Math.floor(s/3600), m=Math.floor(s/60)%60, x=s%60; return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0'); };
+const minutesText=n=>n<60?n+' dk':Math.floor(n/60)+' sa'+(n%60?' '+n%60+' dk':'');
+const progressBar=r=>{ const p=progress(r), b=S.books[r.bookId]; return p==null?'':`<div class="progress" role="progressbar" aria-valuenow="${r.page}" aria-valuemin="0" aria-valuemax="${b.pageCount}" aria-label="Sayfa ${r.page} / ${b.pageCount}"><i style="width:${Math.round(p*100)}%"></i></div><small class="muted">Sayfa ${r.page} / ${b.pageCount} · %${Math.round(p*100)}</small>`; };
+/* Açık seans varsa ekrandaki sayaçlar saniyede bir güncellenir. */
+setInterval(()=>{ if(!S||!S.session) return; for(const el of $$('[data-session-timer]')) el.textContent=sessionClock(S.session.startedAt); },1000);
 function dateLine(){ const d=new Date(); return d.getDate()+' '+TR_MONTHS_LONG[d.getMonth()]+' '+TR_DAYS[d.getDay()]; }
 
 /* ---------------- Evim ---------------- */
@@ -68,7 +75,9 @@ function viewHome(){
   let cards='';
   if(UI.room==='reading'){
     const rd=readingBooks(), plan=plannedBooks().length, read=readBooks().length;
-    cards+=rd.map(r=>{const b=S.books[r.bookId];return `<div class="card row-card" data-act="book" data-id="${r.id}"><span class="mini-spine" style="background:${b.spineColor}"></span><div class="grow"><div class="eyebrow small">ŞU AN OKUYORUM</div><div class="serif">${esc(b.title)}</div><div class="muted">${esc(b.authors.join(', ')||'Yazar yok')}${b.pageCount?' · '+b.pageCount+' sayfa':''}</div></div><button class="btn sm" data-act="finish" data-id="${r.id}">Bitirdim</button></div>`;}).join('');
+    const se=sessionEntry();
+    if(se){ const b=S.books[se.bookId]; cards+=`<button class="card row-card session-card" data-act="session"><span class="round-ic">${ic('clock')}</span><span class="grow"><span class="eyebrow small">OKUMA SEANSI</span><span class="serif">${esc(b.title)}</span></span><b class="timer" data-session-timer>${sessionClock(S.session.startedAt)}</b></button>`; }
+    cards+=rd.filter(r=>r!==se).map(r=>{const b=S.books[r.bookId];return `<div class="card row-card" data-act="book" data-id="${r.id}"><span class="mini-spine" style="background:${b.spineColor}"></span><div class="grow"><div class="eyebrow small">ŞU AN OKUYORUM</div><div class="serif">${esc(b.title)}</div><div class="muted">${esc(b.authors.join(', ')||'Yazar yok')}${b.pageCount&&!r.page?' · '+b.pageCount+' sayfa':''}</div>${progressBar(r)}</div><div class="col-btns">${S.session?'':`<button class="btn sm" data-act="startSession" data-id="${r.id}">Oku</button>`}<button class="btn sm ghost" data-act="finish" data-id="${r.id}">Bitirdim</button></div></div>`;}).join('');
     cards+=`<div class="stats"><div class="stat" data-act="go" data-tab="books"><b>${readThisYear()}</b><span>bu yıl</span></div><div class="stat" data-act="go" data-tab="books"><b>${read}</b><span>rafta</span></div><div class="stat" data-act="go" data-tab="books" data-scroll="#planned"><b>${plan}</b><span>okunacak</span></div></div>`;
     if(backupDue()) cards+=`<div class="card row-card" data-act="backup"><span class="round-ic">${ic('save')}</span><div class="grow"><div class="serif">Kitaplığını yedekle</div><div class="muted">${read} kitap sadece bu telefonda duruyor${S.prefs.lastBackupAt?' · son yedek '+shortDate(S.prefs.lastBackupAt):''}</div></div>${ic('arrow',18)}</div>`;
     if(!read&&!rd.length) cards+=`<div class="card hint"><div class="serif">Kitaplığın şimdilik boş.</div><p class="muted">Okuduğun bir kitabı ekle; sırtı soldaki rafa yerleşsin. Okumayı planladıkların yerdeki yığında durur.</p><button class="btn" data-act="add" data-kind="book">Kitap ekle</button></div>`;
@@ -121,10 +130,17 @@ function viewBooks(){
     <div class="chips">${sorts.map(([k,l])=>`<button class="chip ${S.prefs.shelfSort===k?'on':''}" data-act="sort" data-v="${k}">${l}</button>`).join('')}</div></div>
   ${read.length?(UI.booksView==='shelf'?shelf:`<div class="list">${list}</div>`):`<div class="card hint"><div class="serif">Rafın seni bekliyor.</div><p class="muted">Okuduğun ilk kitabı ekle; sırtı sayfa sayısına göre kalın ya da ince olur.</p><button class="btn" data-act="add" data-kind="book">Okuduğum bir kitabı ekle</button></div>`}
   ${rd.length?`<h2 class="sec">Okuyorum</h2><div class="list">${rd.map(r=>{const b=S.books[r.bookId];return `<div class="list-row"><span class="mini-spine" style="background:${b.spineColor}"></span><button class="grow plain" data-act="book" data-id="${r.id}"><b class="serif">${esc(b.title)}</b><small>${esc(b.authors.join(', ')||'—')} · ${shortDate(r.startedAt)} başladın</small></button><button class="btn sm" data-act="finish" data-id="${r.id}">Bitirdim</button></div>`;}).join('')}</div>`:''}
+  ${quotesSection()}
   <h2 class="sec" id="planned">Okunacaklar <small>${plan.length}</small></h2>
   ${plan.length?`<div class="tbr">${plan.map(r=>{const b=S.books[r.bookId];return `<div class="tbr-row"><span class="tbr-book" style="--c:${b.spineColor};width:${58+hash(b.title)%30}%"></span><button class="grow plain" data-act="book" data-id="${r.id}"><b class="serif">${esc(b.title)}</b><small>${esc(b.authors.join(', ')||'—')}</small></button><button class="btn sm ghost" data-act="startBook" data-id="${r.id}">Başladım</button></div>`;}).join('')}</div>`
   :`<p class="muted pad">Okumayı planladığın kitaplar burada ve odanda yerde yığın olarak durur.</p>`}
   <div class="foot-space"></div>`;
+}
+
+const quoteHtml=(q,withBook=true)=>`<figure class="quote"><blockquote>${esc(q.text)}</blockquote><figcaption>${withBook?esc(q.book.title)+(q.page?' · ':''):''}${q.page?'s. '+q.page:''}</figcaption></figure>`;
+function quotesSection(){
+  const qs=allQuotes(); if(!qs.length) return '';
+  return `<h2 class="sec">Alıntı defterim <small>${qs.length}</small></h2><div class="quotes">${qs.slice(0,3).map(q=>`<button class="plain quote-btn" data-act="book" data-id="${q.entryId}">${quoteHtml(q)}</button>`).join('')}</div>${qs.length>3?`<button class="btn wide ghost" data-act="quotes">Bütün alıntılar</button>`:''}`;
 }
 
 /* ---------------- Filmler ---------------- */
@@ -224,7 +240,7 @@ Sheets.collection=()=>{
 };
 
 /* ----- Ekle ----- */
-UI.form=null;
+UI.form=null; UI.finishForm={note:'',quote:''}; UI.quoteForm={text:'',page:''};
 function freshForm(kind){ UI.search={q:'',status:'idle',results:[],error:''}; return kind==='media'?{kind:'media',title:'',mkind:'movie',year:'',seasons:'1',status:'watched'}:{kind:'book',title:'',author:'',pages:'',status:'read',color:'',isbn:''}; }
 UI.search={q:'',status:'idle',results:[],error:''};
 function searchBlock(){
@@ -269,8 +285,11 @@ Sheets.finish=({id})=>{
   const already=bookRewarded(b);
   return sheetHead('Rafına yerleştir','OKUDUM')+`
     <div class="finish-hero"><span class="big-spine" style="--c:${sp.color};width:${sp.w*5+10}px"></span><div><div class="serif lg">${esc(b.title)}</div><div class="muted">${esc(b.authors.join(', ')||'Yazar yok')}${b.pageCount?' · '+b.pageCount+' sayfa':''}</div></div></div>
-    <div class="card verify"><div class="eyebrow small">DOĞRULAMA · YAKINDA</div><p>Yapay zekâ ile <b>özet</b> ya da <b>10 soruluk test</b> adımı bu sürümde henüz bağlı değil. Şimdilik okuduğunu kendin onaylıyorsun; doğrulama eklendiğinde bu ekran o adıma dönüşecek.</p></div>
-    ${already?'<p class="note">Bu kitap için ödül daha önce alındı; yeniden ödül verilmez.</p>':`<div class="reward"><div><span>Okuma ödülü</span><b>+${base}</b></div><div><span>Sayfa bonusu${b.pageCount?' ('+b.pageCount+' s.)':''}</span><b>+${pb}</b></div><div class="tot"><span>Toplam</span><b>+${base+pb} jeton</b></div></div>`}
+    <label class="field"><span>Kısa notun <em>isteğe bağlı · seni ne etkiledi?</em></span><textarea data-input="finishIn" data-k="note" rows="3" maxlength="1000" placeholder="Kitap sende ne bıraktı, bir iki cümle…">${esc(UI.finishForm.note)}</textarea></label>
+    <label class="field"><span>Sevdiğin bir alıntı <em>isteğe bağlı</em></span><textarea data-input="finishIn" data-k="quote" rows="2" maxlength="500" placeholder="Altını çizdiğin bir cümle">${esc(UI.finishForm.quote)}</textarea></label>
+    ${already?'<p class="note">Bu kitap için okuma ödülü daha önce alındı; yeniden verilmez.</p>':''}
+    <div class="reward">${already?'':`<div><span>Okuma ödülü</span><b>+${base}</b></div><div><span>Sayfa bonusu${b.pageCount?' ('+b.pageCount+' s.)':''}</span><b>+${pb}</b></div>`}${noteRewarded(b)?'':`<div><span>Not ya da alıntı bonusu</span><b>+${ECONOMY.noteBonus}</b></div>`}<div class="tot"><span>En fazla</span><b>+${(already?0:base+pb)+(noteRewarded(b)?0:ECONOMY.noteBonus)} jeton</b></div></div>
+    ${noteRewarded(b)?'':`<p class="muted small">Bonus için en az ${ECONOMY.noteMin} harflik bir not ya da bir alıntı yazman yeterli. Not ve alıntılar yalnızca sende kalır.</p>`}
     <div class="sheet-actions col"><button class="btn wide" data-act="confirmFinish" data-id="${id}">Rafıma koy</button><button class="btn wide ghost" data-act="closeSheet">Şimdi değil</button></div>`;
 };
 
@@ -279,13 +298,21 @@ Sheets.book=({id})=>{
   const r=S.reading.find(x=>x.id===id); if(!r) return sheetHead('Kitap bulunamadı');
   const b=S.books[r.bookId], sp=spineFor(b);
   const status={planned:'Okunacak',reading:'Okuyorum',read:'Rafta'}[r.status];
-  const acts=r.status==='planned'?`<button class="btn wide" data-act="startBook" data-id="${id}">Okumaya başladım</button><button class="btn wide ghost" data-act="finish" data-id="${id}">Okudum, rafa koy</button>`
-    :r.status==='reading'?`<button class="btn wide" data-act="finish" data-id="${id}">Bitirdim, rafa koy</button><button class="btn wide ghost" data-act="planBook" data-id="${id}">Okunacaklara geri al</button>`
+  const sess=S.session&&S.session.entryId===id;
+  const sessBtn=sess?`<button class="btn wide" data-act="session">Okuma seansı sürüyor · <span data-session-timer>${sessionClock(S.session.startedAt)}</span></button>`:S.session?'':`<button class="btn wide" data-act="startSession" data-id="${id}">${ic('clock',18)} Okuma seansı başlat</button>`;
+  const acts=r.status==='planned'?`${sessBtn}<button class="btn wide ghost" data-act="startBook" data-id="${id}">Okumaya başladım</button><button class="btn wide ghost" data-act="finish" data-id="${id}">Okudum, rafa koy</button>`
+    :r.status==='reading'?`${sessBtn}<button class="btn wide ghost" data-act="finish" data-id="${id}">Bitirdim, rafa koy</button><button class="btn wide text" data-act="planBook" data-id="${id}">Okunacaklara geri al</button>`
     :`<div class="rate">${[1,2,3,4,5].map(n=>`<button class="${(r.rating||0)>=n?'on':''}" data-act="rate" data-id="${id}" data-v="${n}" aria-label="${n} yıldız">${ic('star',26)}</button>`).join('')}</div>`;
   return sheetHead(esc(b.title),status.toLocaleUpperCase('tr-TR'))+`
     <div class="finish-hero"><span class="big-spine" style="--c:${sp.color};width:${sp.w*5+10}px"></span><div><div class="muted">${esc(b.authors.join(', ')||'Yazar yok')}</div><div class="muted">${b.pageCount?b.pageCount+' sayfa':'Sayfa sayısı yok'}</div>
     <div class="muted">${r.finishedAt?'Bitirdin: '+shortDate(r.finishedAt):r.startedAt?'Başladın: '+shortDate(r.startedAt):'Eklendi: '+shortDate(r.addedAt)}</div>
-    ${r.verification?`<div class="tag">${['interim','self'].includes(r.verification.method)?'Kendi onayın':'Doğrulandı'}</div>`:''}</div></div>
+    ${minutesRead(r)?`<div class="muted">${ic('clock',14)} ${minutesText(minutesRead(r))} okudun</div>`:''}</div></div>
+    ${r.status==='reading'?`<div class="page-row"><label class="field grow"><span>Kaldığın sayfa${b.pageCount?' <em>/ '+b.pageCount+'</em>':''}</span><input data-input="pageIn" data-enter="savePage" data-id="${id}" value="${r.page||''}" inputmode="numeric" maxlength="4" placeholder="${b.pageCount?'örn. '+Math.round(b.pageCount/3):'Sayfa'}"></label><button class="btn sm" data-act="savePage" data-id="${id}">Kaydet</button></div>${progressBar(r)}`:''}
+    ${r.status==='read'?`<label class="field"><span>Notun ${noteRewarded(b)?'':`<em>${ECONOMY.noteMin}+ harf yazarsan +${ECONOMY.noteBonus} jeton</em>`}</span><textarea data-input="noteIn" data-id="${id}" rows="3" maxlength="1000" placeholder="Kitap sende ne bıraktı?">${esc(r.note||'')}</textarea></label><button class="btn sm ghost" data-act="saveNote" data-id="${id}">Notu kaydet</button>`:''}
+    <h3 class="sub">${ic('quote',16)} Alıntılar <small>${(r.quotes||[]).length}</small></h3>
+    ${(r.quotes||[]).map(q=>`<div class="quote-row">${quoteHtml(q,false)}<button class="icon-btn" data-act="delQuote" data-id="${id}" data-q="${esc(q.id)}" aria-label="Alıntıyı sil">${ic('close',16)}</button></div>`).join('')}
+    <div class="page-row"><label class="field grow"><span>Yeni alıntı</span><textarea data-input="quoteIn" data-k="text" rows="2" maxlength="500" placeholder="Altını çizdiğin cümle">${esc(UI.quoteForm.text)}</textarea></label></div>
+    <div class="page-row"><label class="field"><span>Sayfa</span><input data-input="quoteIn" data-k="page" value="${esc(UI.quoteForm.page)}" inputmode="numeric" maxlength="4" placeholder="—" class="short"></label><button class="btn sm" data-act="addQuote" data-id="${id}">Alıntıyı ekle</button></div>
     <div class="sheet-actions col">${acts}
       ${UI.confirmDel===id?`<button class="btn wide danger" data-act="delBook" data-id="${id}">Evet, sil</button><p class="note">Kazandığın jetonlar silinmez; kitap yeniden eklenirse ödül tekrar verilmez.</p>`:`<button class="btn wide text" data-act="askDel" data-id="${id}">Kitabı sil</button>`}
     </div>`;
@@ -343,7 +370,7 @@ Sheets.settings=()=>sheetHead('Ayarlar')+`
     <p><b>LumaRaf</b> · ${esc(BUILD)}</p>
     <p class="muted">LumaNote 0.5.7 kabuğu üzerine kuruldu. Bütün kayıtların bu telefonda, yerel bir dosyada tutulur; hesap ve sunucu yoktur.</p>
     <p class="muted">Kitap aradığında yalnızca yazdığın arama metni (ya da okuttuğun ISBN) Google Books ve Open Library'ye gönderilir. Başka hiçbir bilgi telefondan çıkmaz.</p>
-    <p class="muted">Yapay zekâ doğrulaması (özet ve test) henüz bağlı değil. Bu sürümde "Okudum" demek kitabı rafa koyar ve geçici olarak ödül verir.</p>
+    <p class="muted">"Okudum" demek kitabı rafa koyar ve kitap başına bir kez ödül verir. Kitap için kısa bir not ya da alıntı yazarsan bir kez daha küçük bir bonus kazanırsın. Okuma seansları jeton vermez; ne kadar okuduğunu görmen içindir.</p>
     <p class="muted small">Sesler: yağmur, şömine ve kadife piyano CC0 kayıtlarıdır (Freesound: DBlover, BonnyOrbit, blankie.rest). Gece Notları, Camdaki Damlalar, yumuşak gürültü ve plak çıtırtısı özgün sentezdir.</p>
   </div>`;
 Sheets.companion=()=>{
@@ -352,6 +379,16 @@ Sheets.companion=()=>{
     <label class="field"><span>Adı</span><input data-input="catName" value="${esc(S.companion.name)}" maxlength="24"></label>
     <div class="pick-grid">${cats.map(i=>`<button class="pick ${S.companion.itemId===i.id?'sel':''} ${owns(i.id)?'':'locked'}" data-act="${owns(i.id)?'setCat':'item'}" data-id="${i.id}"><div class="thumb cat"><canvas data-thumb="${i.id}"></canvas></div><b>${esc(i.name)}</b><small>${S.companion.itemId===i.id?'Yanında':owns(i.id)?'Sahip':`<i class="coin-dot"></i>${fmt(i.price)}`}</small></button>`).join('')}</div>`;
 };
+Sheets.session=()=>{
+  const r=sessionEntry(); if(!r) return sheetHead('Okuma seansı')+`<p class="muted">Açık bir seans yok.</p>`;
+  const b=S.books[r.bookId];
+  return sheetHead('Okuma seansı',esc(b.title).toLocaleUpperCase('tr-TR'))+`
+    <div class="session-clock" data-session-timer aria-live="off">${sessionClock(S.session.startedAt)}</div>
+    <p class="center muted">Telefonu bırak, kitabına dön. Lamba yandı${S.prefs.soundOn?', ses açık':''}. Seans arka planda da sayar.</p>
+    <div class="page-row"><label class="field grow"><span>Kaldığın sayfa <em>bitirirken${b.pageCount?' · / '+b.pageCount:''}</em></span><input data-input="sessPage" value="${esc(UI.sessPage||r.page||'')}" inputmode="numeric" maxlength="4" placeholder="${r.page||'Sayfa'}"></label></div>
+    <div class="sheet-actions col"><button class="btn wide" data-act="endSession">Seansı bitir</button><button class="btn wide ghost" data-act="closeSheet">Arka planda sürsün</button><button class="btn wide text" data-act="cancelSession">Seansı iptal et</button></div>`;
+};
+Sheets.quotes=()=>sheetHead('Alıntı defterim','BÜTÜN KİTAPLAR')+`<div class="quotes">${allQuotes().map(q=>`<button class="plain quote-btn" data-act="book" data-id="${q.entryId}">${quoteHtml(q)}</button>`).join('')}</div>`;
 Sheets.restore=()=>{
   const p=UI.restore; if(!p) return sheetHead('Geri yükle');
   const cur=backupSummary(S), nx=p.summary;
@@ -429,15 +466,37 @@ Object.assign(Actions,{
       UI.search.q=code; if(UI.sheet&&UI.sheet.name==='add') Actions.runSearch();
     },e=>toast('Kamera açılamadı: '+e.message,'warn'));
   },
-  finish:d=>openSheet('finish',{id:d.id}),
+  finish:d=>{ UI.finishForm={note:'',quote:''}; openSheet('finish',{id:d.id}); },
+  finishIn:(d,el)=>{ UI.finishForm[d.k]=el.value; },
   confirmFinish:d=>safe(()=>{
     const r=S.reading.find(x=>x.id===d.id); if(!r) return;
-    const gained=finishBook(r); persistNow();
+    if(S.session&&S.session.entryId===r.id) endSession();
+    const f=UI.finishForm||{};
+    if(String(f.note||'').trim()) r.note=String(f.note).trim().slice(0,1000);
+    if(String(f.quote||'').trim()) addQuote(r,f.quote);
+    const gained=finishBook(r); UI.finishForm={note:'',quote:''}; persistNow();
     closeSheet(); UI.highlight={kind:'book',id:r.id,until:Date.now()+6000};
     go('home',{room:'reading'}); bumpCoins(gained); syncAudio();
     toast(gained?`+${gained} jeton · kitabın rafına yerleşti.`:'Kitabın rafına yerleşti.');
   }),
-  book:d=>{ UI.confirmDel=null; openSheet('book',{id:d.id}); },
+  book:d=>{ UI.confirmDel=null; UI.quoteForm={text:'',page:''}; openSheet('book',{id:d.id}); },
+  quotes:()=>openSheet('quotes'),
+  pageIn:(d,el)=>{ UI.pageDraft=el.value; },
+  savePage:d=>{ const r=S.reading.find(x=>x.id===d.id); if(!r) return; setPage(r,UI.pageDraft!=null?UI.pageDraft:r.page); UI.pageDraft=null; persist(); renderSheet(); if(UI.tab==='home') render(); toast(r.page?'Sayfa '+r.page+' kaydedildi.':'Sayfa silindi.'); },
+  noteIn:(d,el)=>{ UI.noteDraft=el.value; },
+  saveNote:d=>{ const r=S.reading.find(x=>x.id===d.id); if(!r) return; const gained=setNote(r,UI.noteDraft!=null?UI.noteDraft:r.note); UI.noteDraft=null; persistNow(); renderSheet(); if(gained) bumpCoins(gained); toast(gained?`Not kaydedildi · +${gained} jeton`:'Not kaydedildi.'); },
+  quoteIn:(d,el)=>{ UI.quoteForm[d.k]=el.value; },
+  addQuote:d=>safe(()=>{ const r=S.reading.find(x=>x.id===d.id); if(!r) return; const gained=addQuote(r,UI.quoteForm.text,UI.quoteForm.page); UI.quoteForm={text:'',page:''}; persistNow(); renderSheet(); if(UI.tab==='books') render(); if(gained) bumpCoins(gained); toast(gained?`Alıntı eklendi · +${gained} jeton`:'Alıntı eklendi.'); }),
+  delQuote:d=>{ const r=S.reading.find(x=>x.id===d.id); if(!r) return; removeQuote(r,d.q); persist(); renderSheet(); if(UI.tab==='books') render(); },
+  startSession:d=>safe(()=>{
+    const r=S.reading.find(x=>x.id===d.id); if(!r) return;
+    startSession(r); S.rooms.reading.lightOn=true; UI.sessPage='';
+    persistNow(); UI.room='reading'; go('home',{room:'reading'}); syncAudio(); openSheet('session');
+  }),
+  session:()=>openSheet('session'),
+  sessPage:(d,el)=>{ UI.sessPage=el.value; },
+  endSession:()=>{ const res=endSession({page:UI.sessPage}); UI.sessPage=''; persistNow(); closeSheet(); render(); if(res) toast(res.minutes>=1?`${minutesText(res.minutes)} okudun${res.entry.page?' · sayfa '+res.entry.page:''}.`:'Seans kaydedilmedi (1 dakikadan kısa).'); },
+  cancelSession:()=>{ S.session=null; persistNow(); closeSheet(); render(); toast('Seans iptal edildi.'); },
   startBook:d=>{ const r=S.reading.find(x=>x.id===d.id); if(!r) return; startReading(r); persist(); if(UI.sheet) closeSheet(); render(); toast('Sehpana koydum. İyi okumalar.'); },
   planBook:d=>{ const r=S.reading.find(x=>x.id===d.id); if(!r) return; planAgain(r); persist(); closeSheet(); render(); },
   rate:d=>{ const r=S.reading.find(x=>x.id===d.id); if(!r) return; r.rating=Number(d.v)===r.rating?0:Number(d.v); persist(); renderSheet(); if(UI.tab==='books') render(); },

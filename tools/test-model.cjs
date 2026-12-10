@@ -22,7 +22,7 @@ function load(){
 ;globalThis.T={get S(){return S},set S(v){S=v},freshState,normalize,balance,addBook,finishBook,removeBook,startReading,
   addMedia,buy,place,owns,ITEM,ECONOMY,DEFAULT_ITEM,pageBonus,...(typeof bookRewarded==="function"?{bookRewarded}:{}),
   exportBackup,parseBackup,backupSummary,backupDue,BookSearch,
-  ...(typeof addNote==='function'?{addNote,addQuote,startSession,endSession,setPage}:{})};`,ctx,{filename:'lumaraf-model.js'});
+  setNote,addQuote,removeQuote,setPage,progress,minutesRead,startSession,endSession,sessionEntry,allQuotes};`,ctx,{filename:'lumaraf-model.js'});
   return ctx.T;
 }
 function fresh(){ const T=load(); T.S=T.freshState(); return T; }
@@ -236,6 +236,95 @@ test('aramadan gelen ISBN kitaba kaydedilir',()=>{
   assert.equal(T.S.books[entry.bookId].isbn,'9780306406157');
   const {entry:e2}=T.addBook({title:'Kitap 2',author:'Yazar',isbn:'yok'});
   assert.equal(T.S.books[e2.bookId].isbn,undefined);
+});
+
+test('bitirirken not ya da alıntı yazınca bir kez bonus verilir',()=>{
+  const T=fresh();
+  const {entry}=T.addBook({title:'Kitap',author:'Yazar',pages:100,status:'reading'});
+  T.addQuote(entry,'Kısa bir alıntı cümlesi',12);
+  const gained=T.finishBook(entry);
+  assert.equal(gained,T.ECONOMY.readBase+10+T.ECONOMY.noteBonus);
+  assert.equal(T.addQuote(entry,'Bir alıntı daha, yine uzun'),0,'bonus ikinci kez verilmez');
+  assert.equal(T.setNote(entry,'x'.repeat(80)),0);
+});
+
+test('çok kısa not bonus vermez; rafa koyduktan sonra yazılan uzun not verir',()=>{
+  const T=fresh();
+  const {entry}=readBook(T,{title:'Kitap',author:'Yazar'});
+  assert.equal(T.setNote(entry,'güzeldi'),0);
+  assert.equal(T.setNote(entry,'Karakterlerin iç dünyası çok iyi anlatılmış, sonu beni şaşırttı.'),T.ECONOMY.noteBonus);
+});
+
+test('okunmamış kitaba alıntı eklemek bonus vermez, kitap silinip eklenince bonus tekrarlanmaz',()=>{
+  const T=fresh();
+  const {entry}=T.addBook({title:'Kitap',author:'Yazar',status:'reading'});
+  assert.equal(T.addQuote(entry,'Okurken beğendiğim bir cümle'),0);
+  assert.equal(T.finishBook(entry)>T.ECONOMY.readBase,true);
+  T.removeBook(entry);
+  const again=readBook(T,{title:'Kitap',author:'Yazar'});
+  assert.equal(T.addQuote(again.entry,'Okurken beğendiğim bir cümle'),0);
+});
+
+test('alıntı sayfası kitabın sayfa sayısını aşamaz, boş alıntı eklenmez',()=>{
+  const T=fresh();
+  const {entry}=T.addBook({title:'Kitap',author:'Yazar',pages:100,status:'reading'});
+  T.addQuote(entry,'Bir cümle burada',500);
+  assert.equal(entry.quotes[0].page,null);
+  assert.throws(()=>T.addQuote(entry,'   '),/yaz/);
+  T.removeQuote(entry,entry.quotes[0].id);
+  assert.equal(entry.quotes.length,0);
+});
+
+test('okuma seansı süreyi ve kalınan sayfayı kaydeder, jeton vermez',()=>{
+  const T=fresh();
+  const {entry}=T.addBook({title:'Kitap',author:'Yazar',pages:300});
+  assert.equal(entry.status,'planned');
+  const t0=Date.parse('2026-12-11T20:00:00Z');
+  T.startSession(entry,t0);
+  assert.equal(entry.status,'reading','planlanan kitapla seans açınca okumaya başlanır');
+  assert.throws(()=>T.startSession(entry,t0),/Zaten/);
+  const bal=T.balance();
+  const r=T.endSession({page:'120'},t0+25*60000);
+  assert.equal(r.minutes,25);
+  assert.equal(T.minutesRead(entry),25);
+  assert.equal(entry.page,120);
+  assert.equal(T.progress(entry),0.4);
+  assert.equal(T.balance(),bal);
+  assert.equal(T.S.session,null);
+});
+
+test('bir dakikadan kısa seans kaydedilmez, aşırı uzun seans sınırlanır',()=>{
+  const T=fresh();
+  const {entry}=T.addBook({title:'Kitap',author:'Yazar',status:'reading'});
+  T.startSession(entry,0); T.endSession({},20000);
+  assert.equal(entry.sessions.length,0);
+  T.startSession(entry,0); T.endSession({},48*3600*1000);
+  assert.equal(T.minutesRead(entry),600);
+});
+
+test('sayfa sayısı kitabın uzunluğunu aşamaz',()=>{
+  const T=fresh();
+  const {entry}=T.addBook({title:'Kitap',author:'Yazar',pages:200,status:'reading'});
+  T.setPage(entry,999); assert.equal(entry.page,200);
+  T.setPage(entry,''); assert.equal(entry.page,null);
+});
+
+test('silinen kitabın açık seansı kapanır; normalize geçersiz seansı atar',()=>{
+  const T=fresh();
+  const {entry}=T.addBook({title:'Kitap',author:'Yazar',status:'reading'});
+  T.startSession(entry);
+  T.removeBook(entry);
+  assert.equal(T.S.session,null);
+  const raw=JSON.parse(JSON.stringify(T.S)); raw.session={entryId:'yok',startedAt:'2026-01-01'};
+  assert.equal(T.normalize(raw).session,null);
+});
+
+test('alıntı defteri bütün kitaplardaki alıntıları yeniden eskiye listeler',()=>{
+  const T=fresh();
+  const a=T.addBook({title:'A',author:'Y',status:'reading'}).entry, b=T.addBook({title:'B',author:'Y',status:'reading'}).entry;
+  T.addQuote(a,'birinci alıntı metni'); a.quotes[0].at='2026-01-01';
+  T.addQuote(b,'ikinci alıntı metni'); b.quotes[0].at='2026-02-01';
+  assert.equal(T.allQuotes().map(q=>q.book.title).join(','),'B,A');
 });
 
 module.exports={load,fresh,readBook};

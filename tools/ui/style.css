@@ -249,3 +249,27 @@ h2.sec small{font-family:var(--ui);font-size:13px;color:var(--muted);margin-left
 .results{margin:10px 0 4px}
 .search-note{margin:10px 2px}
 .muted.small{font-size:12px}
+/* Not, alıntı, sayfa ilerlemesi, okuma seansı */
+.field textarea{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 13px;font-size:15px;line-height:1.45;outline:none;resize:vertical;color:var(--text);font-family:inherit}
+.field textarea:focus{border-color:var(--accent)}
+.field input.short{width:84px}
+.page-row{display:flex;align-items:flex-end;gap:8px}
+.page-row .field{margin-bottom:10px}
+.page-row .btn{margin-bottom:12px}
+.progress{height:5px;border-radius:3px;background:color-mix(in srgb,var(--accent) 14%,transparent);overflow:hidden;margin:8px 0 4px}
+.progress i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.col-btns{display:flex;flex-direction:column;gap:6px;flex:none}
+.session-card{width:100%;text-align:left;border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.session-card .serif{display:block}
+.timer{font-variant-numeric:tabular-nums;font-size:18px;color:var(--accent)}
+.session-clock{font-family:var(--book);font-size:64px;text-align:center;margin:18px 0 6px;font-variant-numeric:tabular-nums;color:var(--accent)}
+.center{text-align:center}
+h3.sub{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:500;margin:18px 0 8px}
+h3.sub small{color:var(--quiet);font-weight:400}
+.quotes{display:flex;flex-direction:column;gap:10px}
+.quote-btn{text-align:left;width:100%}
+.quote{margin:0;background:var(--surface);border-left:3px solid var(--accent);border-radius:4px 14px 14px 4px;padding:11px 14px}
+.quote blockquote{margin:0;font-family:var(--book);font-size:15px;line-height:1.5}
+.quote figcaption{font-size:12px;color:var(--muted);margin-top:6px}
+.quote-row{display:flex;align-items:flex-start;gap:6px;margin-bottom:8px}
+.quote-row .quote{flex:1}

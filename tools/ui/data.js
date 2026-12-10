@@ -123,10 +123,11 @@ const SHOP_TABS = [
 // R-EKO: tüm sayılar tek yerde.
 const ECONOMY = {
   welcome:150,
-  // GEÇİCİ MOD: yapay zekâ doğrulaması bağlanana kadar "Okudum" beyanı ödül verir.
-  // Doğrulama eklendiğinde bu bayrak kapatılıp verify_base/page_bonus doğrulamaya taşınacak.
+  // "Okudum" beyanı ödül verir. Kitap başına bir kez (ad + yazar).
   interimRewards:true,
   readBase:50, pagePer100:10, pageMax:50,
+  // Kitap için kısa bir not (en az noteMin harf) ya da bir alıntı (en az quoteMin harf) yazınca bir kez verilir.
+  noteBonus:20, noteMin:40, quoteMin:10,
   avgPerBook:75,
 };
 
