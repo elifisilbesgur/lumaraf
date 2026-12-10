@@ -39,6 +39,18 @@ function normalize(raw){
     if(!tx||typeof tx.amount!=='number'||!tx.refKey||seen.has(tx.refKey)) continue;
     seen.add(tx.refKey); out.ledger.push(tx);
   }
+  // 0.1 → 0.2: 'book:<kimlik>:…' ödül anahtarları kitabın adına/yazarına bağlı yeni biçime çevrilir.
+  // Böylece 0.1'de ödüllenmiş bir kitap silinip yeniden eklense de ödül tekrarlanmaz.
+  for(const tx of out.ledger){
+    const m=/^book:(.+):(read_base|page_bonus)$/.exec(tx.refKey), book=m&&out.books[m[1]];
+    if(!book) continue;
+    const key='read:'+bookKey(book)+':'+(m[2]==='read_base'?'base':'page');
+    if(!seen.has(key)){ seen.delete(tx.refKey); tx.refKey=key; seen.add(key); }
+  }
+  for(const tx of out.ledger.slice()){
+    const m=/^read:(.+):base$/.exec(tx.refKey);
+    if(m&&!seen.has('read:'+m[1]+':page')){ const k='read:'+m[1]+':page'; out.ledger.push({id:uid('t'),at:tx.at,amount:0,reason:'page_bonus',refKey:k}); seen.add(k); }
+  }
   out.owned=(Array.isArray(s.owned)?s.owned:[]).filter(o=>o&&ITEM[o.itemId]&&ITEM[o.itemId].price>0);
   for(const key of ROOM_ORDER){
     const r=(s.rooms&&s.rooms[key])||{};

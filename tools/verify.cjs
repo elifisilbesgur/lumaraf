@@ -3,7 +3,7 @@
 const fs=require('fs'),path=require('path'),vm=require('vm');
 const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
 let checks=0;function assert(ok,msg){checks++;if(!ok)throw new Error(msg);}
-const BUILD='LUMARAF-0.1.0-ILK-ODALAR';
+const BUILD='LUMARAF-0.2.0-OKUMA-DEFTERI';
 const pkg=JSON.parse(read('package.json')),app=JSON.parse(read('app.json')).expo;
 assert(pkg.name==='lumaraf'&&pkg.main==='index.js','package.json beklenen proje değil.');
 assert(pkg.dependencies.expo.startsWith('~57.'),'Bu proje Expo SDK 57 içindir.');

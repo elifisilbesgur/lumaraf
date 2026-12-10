@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Okudukça kitaplığı, izledikçe kaset rafı dolan piksel bir ev.</b><br>
-  Expo · React Native · iOS / Android · Expo SDK 57
+  Expo · React Native · iOS / Android · Expo SDK 57 · Sürüm 0.2.0
 </p>
 
 ---
@@ -40,9 +40,13 @@ Filmler ve diziler için de aynısı geçerli: **izlediklerin** TV ünitesindeki
   <img src="docs/images/kitap-ekleme.png" alt="Kitap ekleme formu, rafa yerleştirme ekranı ve kitabın rafta parlayan sırtı">
 </p>
 
-Kitabın adını, yazarını ve sayfa sayısını yazıp bir sırt rengi seçiyorsun. "Okudum" dediğinde kitap rafa yerleşiyor ve kısa bir süre parlıyor. Aynı kitabı ikinci kez rafa koyamazsın; jeton da kitap başına bir kez verilir.
+Kitabı **adıyla, yazarıyla ya da ISBN'iyle arayabilir**, telefonda arka kapaktaki **barkodu okutabilirsin**; ad, yazar ve sayfa sayısı kendiliğinden dolar (Google Books ve Open Library). İstersen hepsini elle de yazıp bir sırt rengi seçebilirsin. "Okudum" dediğinde kitap rafa yerleşiyor ve kısa bir süre parlıyor. Aynı kitabı ikinci kez rafa koyamazsın; jeton da kitap başına bir kez verilir, kitabı silip yeniden eklemek bunu değiştirmez.
 
-> **Not:** Uzun vadeli hedef, kitabı rafa koymadan önce okuduğunu **yapay zekâyla doğrulamak**: kısa bir özet yazmak ya da kitaba özel 10 soruluk bir testi geçmek. Bu adımın yeri ekranda hazır ama bu sürümde henüz bağlı değil; şimdilik "Okudum" demek yeterli.
+Bitirirken isteğe bağlı olarak kısa bir **not** ya da sevdiğin bir **alıntı** yazabilirsin. Alıntılar Kitaplığım'daki **alıntı defterinde** birikir; ilk not ya da alıntı kitap başına bir kez +20 jeton getirir.
+
+## Okuma seansı
+
+Okuduğun kitabın kartındaki **Oku** düğmesi bir seans başlatır: lamba yanar, ses alanın çalar, sayaç arka planda da sayar. Bitirirken kaldığın sayfayı yazarsın; kitabın kartında ilerleme çubuğu ve toplam okuma süren görünür. Seanslar jeton vermez, sadece ne kadar okuduğunu görmen içindir.
 
 ## Odalar
 
@@ -72,7 +76,7 @@ Koltuğa (ya da kitaplığa, lambaya, halıya, televizyona…) dokununca o yere 
 
 Mağazada **55 eşya** var: 5 koltuk, 4 kitaplık, 4 lamba, 4 halı, 6 bitki, 4 pencere manzarası (gece şehri, liman, çam ormanı, sakura sokağı), 3 televizyon, pikap, radyo, balkon için sandalye ve ışık zincirleri, ve 4 farklı kedi. Kitaplık değiştiğinde raf sayısı da değişiyor; merdivenli kütüphanenin altı rafı var.
 
-**Jeton nereden geliyor?** Yalnızca okuyarak. Her kitap 50 jeton, artı her 100 sayfa için 10 jeton (en çok 50). Gerçek parayla jeton satılmıyor. Ortalama bir kitap ≈ 75 jeton, iyi bir koltuk 8–12 kitaplık bir hedef.
+**Jeton nereden geliyor?** Yalnızca okuyarak. Her kitap 50 jeton, artı her 100 sayfa için 10 jeton (en çok 50), not ya da alıntı yazarsan +20. Gerçek parayla jeton satılmıyor. Ortalama bir kitap ≈ 75 jeton, iyi bir koltuk 8–12 kitaplık bir hedef.
 
 ## Diğer ekranlar
 
@@ -101,7 +105,9 @@ index.js → App.tsx (Expo, React Native)
 | Klasör / dosya | İçerik |
 |---|---|
 | `tools/ui/data.js` | Palet, odalar, 55 eşyalık katalog, jeton kuralları, ses kanalları |
-| `tools/ui/model.js` | Kitap, film, jeton defteri, satın alma ve yerleştirme kuralları |
+| `tools/ui/model.js` | Kitap, film, jeton defteri, satın alma, yerleştirme, yedek, not/alıntı ve okuma seansı kuralları |
+| `tools/ui/search.js` | Kitap arama: Google Books, Open Library, ISBN doğrulama |
+| `tools/test-model.cjs` | Model birim testleri (`npm test`) |
 | `tools/ui/art.js` | Bütün piksel çizimler: eşyalar, manzaralar, kedi, kitap ve kaset sırtları |
 | `tools/ui/scene.js` | Oda yerleşimleri, dokunma alanları, animasyon döngüsü |
 | `tools/ui/screens.js` | Ekranlar ve alttan açılan sayfalar |
@@ -110,7 +116,9 @@ index.js → App.tsx (Expo, React Native)
 Birkaç tasarım kararı:
 - **Kitap sırtları deterministik.** Aynı kitap her zaman aynı yükseklikte ve aynı süslerle çizilir.
 - **Jeton bakiyesi saklanmaz, defterden hesaplanır.** Her işlemin tekil bir anahtarı var; aynı ödül ya da aynı satın alma iki kez yazılamaz.
-- **Kayıt yalnızca telefonda.** Kayıtlar telefonda tek bir dosyada tutulur. Hesap ya da sunucu yok.
+- **Kayıt yalnızca telefonda.** Kayıtlar telefonda tek bir dosyada tutulur. Hesap ya da sunucu yok; ağa yalnızca kitap ararken çıkılır ve giden tek şey arama metnidir.
+- **Yedek senin elinde.** Ayarlar → Yedekleme ile kaydın tek bir `.json` dosyası olarak dışa aktarılır ve aynı yerden geri yüklenir. Elle değiştirilmiş bir yedekle jeton ya da eşya kazanılamaz.
+- **Erişilebilir sahne.** Tuval ekran okuyuculara görünmediği için her eşyanın üstünde görünmez, etiketli bir düğme var; VoiceOver ve TalkBack ile oda gezilebiliyor.
 - **Güvenli yazma.** Dosya önce geçici bir kopyaya yazılır, önceki sürüm saklanır. Yazma yarıda kesilirse son geçerli kayıt geri yüklenir.
 
 ## Kendin denemek istersen
@@ -123,7 +131,7 @@ git clone https://github.com/elifisilbesgur/lumaraf.git
 cd lumaraf
 bash BASLAT.command
 ```
-İlk açılışta paketler kurulur (Node.js gerekir), ardından Terminal'de bir QR kodu çıkar. Telefondaki **Expo Go** uygulamasıyla okut. Arayüzü değiştirdiysen `node tools/build-ui.cjs` ile yeniden üret.
+İlk açılışta paketler kurulur (Node.js gerekir), ardından Terminal'de bir QR kodu çıkar. Telefondaki **Expo Go** uygulamasıyla okut. Arayüzü değiştirdiysen `node tools/build-ui.cjs` ile yeniden üret, `npm test` ile testleri çalıştır.
 
 ## Yol haritası
 
@@ -131,13 +139,17 @@ bash BASLAT.command
 - [x] Kayıtlardan çizilen kitaplık ve kaset rafı
 - [x] Eşya değiştirme, mağaza, jeton defteri
 - [x] Odalara göre ses karışımı
-- [ ] Kitap arama (kapak ve sayfa sayısı otomatik gelsin)
-- [ ] Sayfa ilerlemesi ve sehpadaki ayraç
+- [x] Kitap arama ve barkodla ISBN okutma
+- [x] Okuma seansı ve sayfa ilerlemesi
+- [x] Not ve alıntı defteri
+- [x] Yedeği dışa aktarma ve geri yükleme
+- [x] Ekran okuyucu desteği
+- [ ] Film ve dizi arama
 - [ ] Tüm kitap ve film listesi, kendi sıralaman
-- [ ] Alıntı defteri, yıllık okuma hedefi, "Okuma yılım" posteri
+- [ ] Yıllık okuma hedefi, "Okuma yılım" posteri
 - [ ] Gündüz, gece ve mevsimlere göre değişen pencere
 - [ ] Kitaplar taşınca açılan bir çatı katı
-- [ ] Yapay zekâ ile okuma doğrulaması: özet ya da 10 soruluk test
+- [ ] İsteğe bağlı hesap ve bulut yedeği
 
 ## Sesler ve krediler
 
@@ -158,5 +170,5 @@ Ayrıntılar: `licenses/Audio-Included.json`. Piksel çizimlerin hepsi bu projey
 
 **LumaRaf** is a cozy pixel-art home for your reading life. Every book you finish becomes a spine on your bookshelf (its thickness comes from the page count), books you plan to read pile up on the floor, and the one you're reading lies open on the side table. Films go into a wooden cassette box under a CRT TV; series become box sets. You earn coins only by reading, and spend them to furnish your rooms: sofas, lamps, rugs, plants, window views and cats. Each room has its own ambient mix of rain, fireplace, vinyl crackle and piano.
 
-All scenes are drawn in code on a 160×200 canvas, so shelves are generated from your real records. Built with Expo (SDK 57) and React Native; the whole UI runs inside a WebView. Data stays on the device. Open `ONIZLEME.html` in a browser to try it without installing anything.
+All scenes are drawn in code on a 160×200 canvas, so shelves are generated from your real records. Search books by title or ISBN (or scan the barcode), track reading sessions and page progress, keep notes and a quote journal, and export your library as a JSON backup. Built with Expo (SDK 57) and React Native; the whole UI runs inside a WebView. Data stays on the device; only search queries go online. Open `ONIZLEME.html` in a browser to try it without installing anything.
 </details>

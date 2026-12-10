@@ -9,7 +9,7 @@ import {createNativeServices} from './raf/NativeServices';
 import {AudioEngine} from './raf/AudioEngine';
 import type {AudioSettings,BridgeMessage,NativeEvent} from './raf/types';
 
-const BUILD='LUMARAF-0.1.0-ILK-ODALAR';
+const BUILD='LUMARAF-0.2.0-OKUMA-DEFTERI';
 const BG='#0f0c0b';
 
 /** Kitabın arkasındaki ISBN barkodunu (EAN-13, 978/979) okur. Okuyunca ya da vazgeçilince bir kez döner. */

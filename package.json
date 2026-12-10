@@ -1,6 +1,6 @@
 {
   "name": "lumaraf",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "main": "index.js",
   "engines": {
@@ -32,8 +32,9 @@
     "typescript": "~6.0.3"
   },
   "lumaRaf": {
-    "build": "LUMARAF-0.1.0-ILK-ODALAR",
+    "build": "LUMARAF-0.2.0-OKUMA-DEFTERI",
     "base": "LumaNote 0.5.7 kabuğu (WebView + yerel kayıt + ses)",
-    "ai": "Bağlı değil. Özet/test doğrulaması sonraki adımda eklenecek."
+    "rewards": "Okudum beyanı + not/alıntı bonusu; kitap başına bir kez (ad + yazar).",
+    "network": "Yalnızca kitap aramasında (Google Books, Open Library)."
   }
 }

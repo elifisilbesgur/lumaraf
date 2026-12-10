@@ -327,4 +327,19 @@ test('alıntı defteri bütün kitaplardaki alıntıları yeniden eskiye listele
   assert.equal(T.allQuotes().map(q=>q.book.title).join(','),'B,A');
 });
 
+test('0.1 kaydındaki ödüllü kitap 0.2de silinip yeniden eklenince ödül tekrarlanmaz',()=>{
+  const T=fresh();
+  const {entry}=T.addBook({title:'Eski Kitap',author:'Yazar',status:'planned'});
+  const book=T.S.books[entry.bookId];
+  entry.status='read'; entry.finishedAt='2026-10-01';
+  T.S.ledger.push({id:'t1',at:'2026-10-01',amount:50,reason:'read_base',refKey:'book:'+book.id+':read_base'});
+  const bal=T.balance();
+  T.S=T.normalize(JSON.parse(JSON.stringify(T.S)));
+  assert.equal(T.balance(),bal,'geçiş jeton değiştirmez');
+  T.removeBook(T.S.reading.find(r=>r.status==='read'));
+  const again=readBook(T,{title:'Eski Kitap',author:'Yazar',pages:900});
+  assert.equal(again.gained,0);
+  assert.equal(T.balance(),bal);
+});
+
 module.exports={load,fresh,readBook};
