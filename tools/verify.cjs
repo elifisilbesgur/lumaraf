@@ -6,7 +6,7 @@ let checks=0;function assert(ok,msg){checks++;if(!ok)throw new Error(msg);}
 const BUILD='LUMARAF-0.2.0-OKUMA-DEFTERI';
 const pkg=JSON.parse(read('package.json')),app=JSON.parse(read('app.json')).expo;
 assert(pkg.name==='lumaraf'&&pkg.main==='index.js','package.json beklenen proje değil.');
-assert(pkg.dependencies.expo.startsWith('~57.'),'Bu proje Expo SDK 57 içindir.');
+assert(pkg.dependencies.expo.startsWith('~58.'),'Bu proje Expo SDK 58 içindir.');
 assert(app.extra.lumaRafBuild===BUILD,'Sürüm etiketi farklı.');
 assert(/import App from ['"]\.\/App['"]/.test(read('index.js')),'Giriş dosyası hatalı.');
 assert(read('App.tsx').includes("from './raf/UI_HTML'"),'Arayüz başlangıcı hatalı.');

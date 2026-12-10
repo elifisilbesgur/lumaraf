@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Okudukça kitaplığı, izledikçe kaset rafı dolan piksel bir ev.</b><br>
-  Expo · React Native · iOS / Android · Expo SDK 57 · Sürüm 0.2.0
+  Expo · React Native · iOS / Android · Expo SDK 58 · Sürüm 0.2.0
 </p>
 
 ---
@@ -170,5 +170,5 @@ Ayrıntılar: `licenses/Audio-Included.json`. Piksel çizimlerin hepsi bu projey
 
 **LumaRaf** is a cozy pixel-art home for your reading life. Every book you finish becomes a spine on your bookshelf (its thickness comes from the page count), books you plan to read pile up on the floor, and the one you're reading lies open on the side table. Films go into a wooden cassette box under a CRT TV; series become box sets. You earn coins only by reading, and spend them to furnish your rooms: sofas, lamps, rugs, plants, window views and cats. Each room has its own ambient mix of rain, fireplace, vinyl crackle and piano.
 
-All scenes are drawn in code on a 160×200 canvas, so shelves are generated from your real records. Search books by title or ISBN (or scan the barcode), track reading sessions and page progress, keep notes and a quote journal, and export your library as a JSON backup. Built with Expo (SDK 57) and React Native; the whole UI runs inside a WebView. Data stays on the device; only search queries go online. Open `ONIZLEME.html` in a browser to try it without installing anything.
+All scenes are drawn in code on a 160×200 canvas, so shelves are generated from your real records. Search books by title or ISBN (or scan the barcode), track reading sessions and page progress, keep notes and a quote journal, and export your library as a JSON backup. Built with Expo (SDK 58) and React Native; the whole UI runs inside a WebView. Data stays on the device; only search queries go online. Open `ONIZLEME.html` in a browser to try it without installing anything.
 </details>

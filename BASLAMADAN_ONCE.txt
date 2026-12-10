@@ -1,6 +1,7 @@
-LumaRaf 0.2.0 — Okuma defteri (Expo SDK 57)
+LumaRaf 0.2.0 — Okuma defteri (Expo SDK 58)
 
 Ayrı bir Expo projesidir; LumaNote klasörünü değiştirmez.
 Başlatmak için: bash "$HOME/Desktop/LumaRaf/BASLAT.command"
+Telefondaki Expo Go'nun SDK 58'i desteklemesi gerekir (Expo Go > ayarlar).
 Port 8099. Ayrıntılar README_TR.md içinde.
 "Okudum" kendi onayındır; kitap başına bir kez ödül verilir. Testler: npm test

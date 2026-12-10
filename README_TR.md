@@ -1,6 +1,6 @@
 # LumaRaf 0.2.0 · Okuma defteri
 
-Sürüm etiketi: **LUMARAF-0.2.0-OKUMA-DEFTERI** · Expo SDK 57 · LumaNote 0.5.7 kabuğu
+Sürüm etiketi: **LUMARAF-0.2.0-OKUMA-DEFTERI** · Expo SDK 58 · LumaNote 0.5.7 kabuğu
 
 Okudukça kitaplığı, izledikçe kaset rafı dolan piksel bir ev. Tasarım ve kurallar:
 `docs/LumaRaf_Urun_ve_Gelistirme_Spesifikasyonu.pdf` (SPEC-0.1).
