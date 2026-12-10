@@ -4,7 +4,7 @@ const root=path.resolve(__dirname,'..'),pkgFile=path.join(root,'package.json'),s
 const BUILD='LUMARAF-0.2.0-OKUMA-DEFTERI';
 process.chdir(root);
 // Hata mesajında hangi adımın durduğu görünsün diye komutun kısa adı da yazılır.
-function run(command,args){const r=cp.spawnSync(command,args,{cwd:root,stdio:'inherit',env:process.env});if(r.error)throw r.error;if(r.status!==0){const what=[path.basename(command),...args.map(a=>a.includes('/')?path.basename(a):a)].slice(0,5).join(' ');throw new Error(what+' başarısız ('+r.status+').');}}
+function run(command,args){const r=cp.spawnSync(command,args,{cwd:root,stdio:'inherit',env:Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^npm_(config_|package_|lifecycle_|command|execpath)/i.test(k)))});if(r.error)throw r.error;if(r.status!==0){const what=[path.basename(command),...args.map(a=>a.includes('/')?path.basename(a):a)].slice(0,5).join(' ');throw new Error(what+' başarısız ('+r.status+').');}}
 function installed(){try{return JSON.parse(fs.readFileSync(path.join(root,'node_modules/expo/package.json'))).version.startsWith('58.');}catch{return false;}}
 const extras=['expo-audio','expo-camera','expo-file-system','expo-sharing','expo-status-bar','react-native-safe-area-context','react-native-webview','babel-preset-expo'];
 function checkImports(){const {createRequire}=require('module');const req=createRequire(pkgFile);for(const k of extras)req.resolve(k);if(!installed())throw new Error('Bu proje Expo SDK 58 için hazırlandı.');}
