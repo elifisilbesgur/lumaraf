@@ -112,6 +112,11 @@ document.addEventListener('input',e=>{
   const el=e.target.closest('[data-input]'); if(!el) return;
   const fn=Actions[el.dataset.input]; if(fn) fn(el.dataset,el,e);
 });
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter') return;
+  const el=e.target.closest('[data-enter]'); if(!el) return;
+  const fn=Actions[el.dataset.enter]; if(fn){ e.preventDefault(); fn(el.dataset,el,e); }
+});
 document.addEventListener('change',e=>{
   const el=e.target.closest('[data-change]'); if(!el) return;
   const fn=Actions[el.dataset.change]; if(fn) fn(el.dataset,el,e);

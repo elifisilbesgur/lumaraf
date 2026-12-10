@@ -4,7 +4,7 @@
 const fs=require('fs'),path=require('path'),vm=require('vm');
 const root=path.resolve(__dirname,'..'),ui=path.join(root,'tools/ui');
 const BUILD='LUMARAF-0.1.0-ILK-ODALAR';
-const JS=['data.js','core.js','model.js','art.js','scene.js','screens.js','browser.js','main.js'];
+const JS=['data.js','core.js','model.js','search.js','art.js','scene.js','screens.js','browser.js','main.js'];
 const CSS=['style.css'];
 const main=JS.map(f=>'\n/* '+f+' */\n'+fs.readFileSync(path.join(ui,f),'utf8')).join('\n');
 new vm.Script(main,{filename:'lumaraf-ui.js'});

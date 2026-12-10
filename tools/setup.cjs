@@ -5,7 +5,7 @@ const BUILD='LUMARAF-0.1.0-ILK-ODALAR';
 process.chdir(root);
 function run(command,args){const r=cp.spawnSync(command,args,{cwd:root,stdio:'inherit',env:process.env});if(r.error)throw r.error;if(r.status!==0)throw new Error(command+' başarısız ('+r.status+').');}
 function installed(){try{return JSON.parse(fs.readFileSync(path.join(root,'node_modules/expo/package.json'))).version.startsWith('57.');}catch{return false;}}
-const extras=['expo-audio','expo-file-system','expo-sharing','expo-status-bar','react-native-safe-area-context','react-native-webview','babel-preset-expo'];
+const extras=['expo-audio','expo-camera','expo-file-system','expo-sharing','expo-status-bar','react-native-safe-area-context','react-native-webview','babel-preset-expo'];
 function checkImports(){const {createRequire}=require('module');const req=createRequire(pkgFile);for(const k of extras)req.resolve(k);if(!installed())throw new Error('Bu proje Expo SDK 57 için hazırlandı.');}
 function main(){
  fs.mkdirSync(stateDir,{recursive:true});

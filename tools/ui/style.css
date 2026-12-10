@@ -242,3 +242,10 @@ h2.sec small{font-family:var(--ui);font-size:13px;color:var(--muted);margin-left
 .file-row{position:relative;cursor:pointer}
 .file-input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .file-row:focus-within{outline:2px solid var(--lamp,#f2b766);outline-offset:2px}
+/* Kitap arama */
+.search-row{display:flex;align-items:flex-end;gap:8px}
+.search-row .field{margin-bottom:0;flex:1}
+.icon-btn.big{width:46px;height:46px;border:1px solid var(--line);border-radius:14px;background:var(--surface);flex:none;margin-bottom:2px}
+.results{margin:10px 0 4px}
+.search-note{margin:10px 2px}
+.muted.small{font-size:12px}

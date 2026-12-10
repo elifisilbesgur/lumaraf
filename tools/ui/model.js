@@ -81,7 +81,7 @@ function findBookEntry(title,author){
   const k=norm(title)+'|'+norm(author);
   return S.reading.find(r=>{const b=S.books[r.bookId];return b&&norm(b.title)+'|'+norm(b.authors.join(', '))===k;});
 }
-function addBook({title,author,pages,status,color}){
+function addBook({title,author,pages,status,color,isbn}){
   title=String(title||'').trim().slice(0,140); author=String(author||'').trim().slice(0,100);
   if(!title) throw new Error('Kitabın adını yaz.');
   const existing=findBookEntry(title,author);
@@ -92,6 +92,8 @@ function addBook({title,author,pages,status,color}){
   const id=uid('b');
   const book={id,title,authors:author?[author]:[],pageCount:pages?clamp(Math.round(Number(pages)),1,5000):null,
     kind:'fiction',spineColor:color&&SPINE_COLORS.includes(color)?color:spineColorFor(title,author),source:'manual',createdAt:nowISO()};
+  const isbnClean=String(isbn||'').toUpperCase().replace(/[^0-9X]/g,'');
+  if(/^\d{9}[\dX]$|^\d{13}$/.test(isbnClean)){ book.isbn=isbnClean; book.source='search'; }
   S.books[id]=book;
   const entry={id:uid('r'),bookId:id,status:'planned',addedAt:nowISO(),readCount:0};
   S.reading.push(entry);

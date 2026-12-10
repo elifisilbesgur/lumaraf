@@ -249,6 +249,13 @@ h2.sec small{font-family:var(--ui);font-size:13px;color:var(--muted);margin-left
 .file-row{position:relative;cursor:pointer}
 .file-input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .file-row:focus-within{outline:2px solid var(--lamp,#f2b766);outline-offset:2px}
+/* Kitap arama */
+.search-row{display:flex;align-items:flex-end;gap:8px}
+.search-row .field{margin-bottom:0;flex:1}
+.icon-btn.big{width:46px;height:46px;border:1px solid var(--line);border-radius:14px;background:var(--surface);flex:none;margin-bottom:2px}
+.results{margin:10px 0 4px}
+.search-note{margin:10px 2px}
+.muted.small{font-size:12px}
 </style>
 </head>
 <body data-room="reading">
@@ -528,6 +535,11 @@ document.addEventListener('input',e=>{
   const el=e.target.closest('[data-input]'); if(!el) return;
   const fn=Actions[el.dataset.input]; if(fn) fn(el.dataset,el,e);
 });
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter') return;
+  const el=e.target.closest('[data-enter]'); if(!el) return;
+  const fn=Actions[el.dataset.enter]; if(fn){ e.preventDefault(); fn(el.dataset,el,e); }
+});
 document.addEventListener('change',e=>{
   const el=e.target.closest('[data-change]'); if(!el) return;
   const fn=Actions[el.dataset.change]; if(fn) fn(el.dataset,el,e);
@@ -620,7 +632,7 @@ function findBookEntry(title,author){
   const k=norm(title)+'|'+norm(author);
   return S.reading.find(r=>{const b=S.books[r.bookId];return b&&norm(b.title)+'|'+norm(b.authors.join(', '))===k;});
 }
-function addBook({title,author,pages,status,color}){
+function addBook({title,author,pages,status,color,isbn}){
   title=String(title||'').trim().slice(0,140); author=String(author||'').trim().slice(0,100);
   if(!title) throw new Error('Kitabın adını yaz.');
   const existing=findBookEntry(title,author);
@@ -631,6 +643,8 @@ function addBook({title,author,pages,status,color}){
   const id=uid('b');
   const book={id,title,authors:author?[author]:[],pageCount:pages?clamp(Math.round(Number(pages)),1,5000):null,
     kind:'fiction',spineColor:color&&SPINE_COLORS.includes(color)?color:spineColorFor(title,author),source:'manual',createdAt:nowISO()};
+  const isbnClean=String(isbn||'').toUpperCase().replace(/[^0-9X]/g,'');
+  if(/^\d{9}[\dX]$|^\d{13}$/.test(isbnClean)){ book.isbn=isbnClean; book.source='search'; }
   S.books[id]=book;
   const entry={id:uid('r'),bookId:id,status:'planned',addedAt:nowISO(),readCount:0};
   S.reading.push(entry);
@@ -776,6 +790,78 @@ function backupDue(s=S,now=Date.now()){
   const last=s.prefs.lastBackupAt?Date.parse(s.prefs.lastBackupAt):0;
   return !last||now-last>30*24*3600*1000;
 }
+
+
+/* search.js */
+'use strict';
+/* LumaRaf · kitap arama. Ad, yazar ya da ISBN ile Google Books'ta, sonuç yoksa Open Library'de arar.
+   Yalnızca kullanıcı "Ara"ya bastığında (ya da barkod okuttuğunda) ağa çıkılır; giden tek şey arama metnidir. */
+
+const BookSearch=(()=>{
+  const isbnDigits=s=>String(s||'').toUpperCase().replace(/[^0-9X]/g,'');
+  function isIsbn(s){
+    const d=isbnDigits(s);
+    if(!/^\d{9}[\dX]$|^\d{13}$/.test(d)) return false;
+    if(d.length===13){ let t=0; for(let i=0;i<13;i++) t+=Number(d[i])*(i%2?3:1); return t%10===0; }
+    let t=0; for(let i=0;i<10;i++) t+=(d[i]==='X'?10:Number(d[i]))*(10-i); return t%11===0;
+  }
+  const cleanTitle=s=>String(s||'').replace(/\s+/g,' ').trim().slice(0,140);
+  const pages=n=>{ n=Math.round(Number(n)); return n>0&&n<=5000?n:null; };
+  const pickIsbn=list=>{ const all=(list||[]).map(isbnDigits); return all.find(x=>x.length===13)||all.find(x=>x.length===10)||null; };
+
+  function parseGoogle(json){
+    return (json&&Array.isArray(json.items)?json.items:[]).map(it=>{
+      const v=it.volumeInfo||{};
+      return {title:cleanTitle(v.title),authors:(v.authors||[]).map(cleanTitle).filter(Boolean).slice(0,3),
+        pages:pages(v.pageCount),year:/^\d{4}/.test(v.publishedDate||'')?Number(v.publishedDate.slice(0,4)):null,
+        isbn:pickIsbn((v.industryIdentifiers||[]).map(x=>x.identifier)),source:'google'};
+    }).filter(r=>r.title);
+  }
+  function parseOpenLibrary(json){
+    return (json&&Array.isArray(json.docs)?json.docs:[]).map(d=>({
+      title:cleanTitle(d.title),authors:(d.author_name||[]).map(cleanTitle).filter(Boolean).slice(0,3),
+      pages:pages(d.number_of_pages_median),year:Number(d.first_publish_year)||null,isbn:pickIsbn(d.isbn),source:'openlibrary'
+    })).filter(r=>r.title);
+  }
+  /* Aynı kitap birden çok baskıyla gelir: ad+yazar başına tek sonuç, sayfa sayısı olanı tercih edilir. */
+  function merge(lists,limit=8){
+    const out=new Map();
+    for(const r of lists.flat()){
+      const k=norm(r.title)+'|'+norm(r.authors[0]||'');
+      const prev=out.get(k);
+      if(!prev) out.set(k,{...r});
+      else{ if(!prev.pages&&r.pages) prev.pages=r.pages; if(!prev.isbn&&r.isbn) prev.isbn=r.isbn; if(!prev.year&&r.year) prev.year=r.year; }
+    }
+    return [...out.values()].slice(0,limit);
+  }
+  function urls(q){
+    const isbn=isIsbn(q)?isbnDigits(q):null;
+    const gq=isbn?'isbn:'+isbn:q;
+    return {isbn,
+      google:'https://www.googleapis.com/books/v1/volumes?maxResults=10&printType=books&q='+encodeURIComponent(gq),
+      openlibrary:'https://openlibrary.org/search.json?limit=10&fields=title,author_name,number_of_pages_median,first_publish_year,isbn&'+(isbn?'isbn='+isbn:'q='+encodeURIComponent(q))};
+  }
+  async function getJson(url,ms=8000){
+    const ctl=typeof AbortController!=='undefined'?new AbortController():null;
+    const timer=setTimeout(()=>ctl&&ctl.abort(),ms);
+    try{ const r=await fetch(url,{signal:ctl&&ctl.signal}); if(!r.ok) throw new Error('HTTP '+r.status); return await r.json(); }
+    finally{ clearTimeout(timer); }
+  }
+  async function search(q,{fetchJson=getJson}={}){
+    q=String(q||'').trim().slice(0,120);
+    if(q.length<2) throw new Error('Aramak için en az iki harf yaz.');
+    const u=urls(q);
+    let google=[], failures=0;
+    try{ google=parseGoogle(await fetchJson(u.google)); }catch{ failures++; }
+    let ol=[];
+    if(google.length<3){ try{ ol=parseOpenLibrary(await fetchJson(u.openlibrary)); }catch{ failures++; } }
+    if(failures===2) throw new Error('İnternete ulaşılamadı. Bilgileri elle de yazabilirsin.');
+    let res=merge([google,ol]);
+    if(u.isbn) res=res.map(r=>({...r,isbn:r.isbn||u.isbn}));
+    return res;
+  }
+  return {isIsbn,isbnDigits,parseGoogle,parseOpenLibrary,merge,urls,search};
+})();
 
 
 /* art.js */
@@ -1365,6 +1451,8 @@ const ICON={
   arrow:'<path d="M9 5l7 7-7 7"/>',
   door:'<path d="M5 20V5a1 1 0 011-1h12a1 1 0 011 1v15"/><path d="M3 20h18M15 12h.01"/>',
   save:'<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/>',
+  search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  barcode:'<path d="M4 6v12M7 6v12M10 6v12M14 6v12M16 6v12M20 6v12"/>',
   star:'<path d="M12 4l2.4 5 5.6.6-4.2 3.8 1.2 5.6L12 16.3 7 19l1.2-5.6L4 9.6 9.6 9z"/>',
 };
 const ic=(n,s=20)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
@@ -1570,14 +1658,26 @@ Sheets.collection=()=>{
 
 /* ----- Ekle ----- */
 UI.form=null;
-function freshForm(kind){ return kind==='media'?{kind:'media',title:'',mkind:'movie',year:'',seasons:'1',status:'watched'}:{kind:'book',title:'',author:'',pages:'',status:'read',color:''}; }
+function freshForm(kind){ UI.search={q:'',status:'idle',results:[],error:''}; return kind==='media'?{kind:'media',title:'',mkind:'movie',year:'',seasons:'1',status:'watched'}:{kind:'book',title:'',author:'',pages:'',status:'read',color:'',isbn:''}; }
+UI.search={q:'',status:'idle',results:[],error:''};
+function searchBlock(){
+  const s=UI.search;
+  const results=s.status==='loading'?`<p class="muted search-note">Aranıyor…</p>`
+    :s.status==='error'?`<p class="note">${esc(s.error)}</p>`
+    :s.status==='done'&&!s.results.length?`<p class="muted search-note">Bulunamadı. Bilgileri aşağıya elle yazabilirsin.</p>`
+    :s.results.length?`<div class="list results">${s.results.map((r,i)=>`<button class="list-row" data-act="pickResult" data-i="${i}"><span class="mini-spine" style="background:${spineColorFor(r.title,r.authors.join(', '))}"></span><span class="grow"><b class="serif">${esc(r.title)}</b><small>${esc(r.authors.join(', ')||'Yazar bilinmiyor')}${r.year?' · '+r.year:''}${r.pages?' · '+r.pages+' sayfa':''}</small></span>${ic('plus',16)}</button>`).join('')}</div><p class="muted small">Kaynak: Google Books ve Open Library. Seçince bilgiler forma dolar; istersen düzeltebilirsin.</p>`:'';
+  return `<div class="search-row"><label class="field grow"><span>Kitap ara <em>ad, yazar ya da ISBN</em></span><input data-input="searchIn" data-enter="runSearch" value="${esc(s.q)}" placeholder="Kürk Mantolu Madonna" autocomplete="off" maxlength="120" enterkeyhint="search" type="search"></label>
+    <button class="icon-btn big" data-act="runSearch" aria-label="Ara">${ic('search')}</button>
+    ${Native.available()?`<button class="icon-btn big" data-act="scanIsbn" aria-label="Barkod okut">${ic('barcode')}</button>`:''}</div>${results}`;
+}
 Sheets.add=({kind})=>{
   if(!UI.form||UI.form.kind!==(kind||UI.form.kind)) UI.form=freshForm(kind||'book');
   const f=UI.form;
   const seg=(name,opts)=>`<div class="seg full">${opts.map(([v,l])=>`<button class="${f[name]===v?'on':''}" data-act="formSet" data-k="${name}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const head=sheetHead(f.kind==='book'?'Ne okudun?':'Ne izledin?','YENİ KAYIT')+
     `<div class="seg full kind">${[['book','Kitap'],['media','Film / dizi']].map(([v,l])=>`<button class="${f.kind===v?'on':''}" data-act="formKind" data-v="${v}">${l}</button>`).join('')}</div>`;
-  if(f.kind==='book') return head+`
+  if(f.kind==='book') return head+searchBlock()+`
+    ${f.isbn?`<p class="muted small">ISBN ${esc(f.isbn)} · aramadan dolduruldu</p>`:''}
     <label class="field"><span>Kitabın adı</span><input data-input="formIn" data-k="title" value="${esc(f.title)}" placeholder="Kürk Mantolu Madonna" autocomplete="off" maxlength="140"></label>
     <label class="field"><span>Yazar</span><input data-input="formIn" data-k="author" value="${esc(f.author)}" placeholder="Sabahattin Ali" autocomplete="off" maxlength="100"></label>
     <label class="field"><span>Sayfa sayısı <em>sırtın kalınlığını belirler</em></span><input data-input="formIn" data-k="pages" value="${esc(f.pages)}" inputmode="numeric" placeholder="160" maxlength="5"></label>
@@ -1675,6 +1775,7 @@ Sheets.settings=()=>sheetHead('Ayarlar')+`
   <div class="card about"><div class="eyebrow small">HAKKINDA</div>
     <p><b>LumaRaf</b> · ${esc(BUILD)}</p>
     <p class="muted">LumaNote 0.5.7 kabuğu üzerine kuruldu. Bütün kayıtların bu telefonda, yerel bir dosyada tutulur; hesap ve sunucu yoktur.</p>
+    <p class="muted">Kitap aradığında yalnızca yazdığın arama metni (ya da okuttuğun ISBN) Google Books ve Open Library'ye gönderilir. Başka hiçbir bilgi telefondan çıkmaz.</p>
     <p class="muted">Yapay zekâ doğrulaması (özet ve test) henüz bağlı değil. Bu sürümde "Okudum" demek kitabı rafa koyar ve geçici olarak ödül verir.</p>
     <p class="muted small">Sesler: yağmur, şömine ve kadife piyano CC0 kayıtlarıdır (Freesound: DBlover, BonnyOrbit, blankie.rest). Gece Notları, Camdaki Damlalar, yumuşak gürültü ve plak çıtırtısı özgün sentezdir.</p>
   </div>`;
@@ -1728,7 +1829,7 @@ Object.assign(Actions,{
     const f=UI.form;
     if(f.kind==='book'){
       const pages=String(f.pages||'').replace(/\D/g,'');
-      const {entry,existed}=addBook({title:f.title,author:f.author,pages,status:f.status==='read'?'planned':f.status,color:f.color});
+      const {entry,existed}=addBook({title:f.title,author:f.author,pages,status:f.status==='read'?'planned':f.status,color:f.color,isbn:f.isbn});
       persistNow(); UI.form=null;
       if(f.status==='read'){ openSheet('finish',{id:entry.id}); return; }
       closeSheet(); toast(existed?'Bu kitap zaten listende.':f.status==='reading'?'Sehpana koydum. İyi okumalar.':'Okunacaklar yığınına eklendi.');
@@ -1741,6 +1842,26 @@ Object.assign(Actions,{
       go('home',{room:'tv'}); syncAudio();
     }
   }),
+  searchIn:(d,el)=>{ UI.search.q=el.value; },
+  runSearch:()=>{
+    const q=UI.search.q.trim(); if(!q){ toast('Önce aramak istediğin kitabı yaz.'); return; }
+    const token=UI.search.token=Symbol(); UI.search.status='loading'; UI.search.results=[]; renderSheet();
+    BookSearch.search(q).then(res=>{ if(UI.search.token!==token) return; UI.search.status='done'; UI.search.results=res; },
+      e=>{ if(UI.search.token!==token) return; UI.search.status='error'; UI.search.error=e.message; })
+      .finally(()=>{ if(UI.search.token===token&&UI.sheet&&UI.sheet.name==='add') renderSheet(); });
+  },
+  pickResult:d=>{
+    const r=UI.search.results[Number(d.i)]; if(!r) return;
+    Object.assign(UI.form,{title:r.title,author:r.authors.join(', '),pages:r.pages?String(r.pages):'',isbn:r.isbn||''});
+    UI.search={q:UI.search.q,status:'idle',results:[],error:''}; renderSheet();
+    toast(r.pages?'Bilgiler dolduruldu.':'Bilgiler dolduruldu. Sayfa sayısını sen ekle.');
+  },
+  scanIsbn:()=>{
+    Native.call('scanIsbn',{},{timeout:5*60*1000}).then(code=>{
+      if(!code) return;
+      UI.search.q=code; if(UI.sheet&&UI.sheet.name==='add') Actions.runSearch();
+    },e=>toast('Kamera açılamadı: '+e.message,'warn'));
+  },
   finish:d=>openSheet('finish',{id:d.id}),
   confirmFinish:d=>safe(()=>{
     const r=S.reading.find(x=>x.id===d.id); if(!r) return;

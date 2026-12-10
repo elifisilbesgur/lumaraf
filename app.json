@@ -20,6 +20,13 @@
     },
     "plugins": [
       "expo-audio",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "LumaRaf, kitabın arkasındaki barkodu okuyup bilgilerini doldurmak için kamerayı kullanır.",
+          "recordAudioAndroid": false
+        }
+      ],
       "expo-status-bar"
     ]
   }

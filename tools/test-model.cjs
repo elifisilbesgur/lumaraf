@@ -17,11 +17,11 @@ function load(){
     requestAnimationFrame:noop,cancelAnimationFrame:noop};
   ctx.window=ctx; ctx.window.addEventListener=noop;
   vm.createContext(ctx);
-  const src=['data.js','core.js','model.js'].map(f=>fs.readFileSync(path.join(ui,f),'utf8')).join('\n;\n');
+  const src=['data.js','core.js','model.js','search.js'].map(f=>fs.readFileSync(path.join(ui,f),'utf8')).join('\n;\n');
   vm.runInContext(src+`
 ;globalThis.T={get S(){return S},set S(v){S=v},freshState,normalize,balance,addBook,finishBook,removeBook,startReading,
   addMedia,buy,place,owns,ITEM,ECONOMY,DEFAULT_ITEM,pageBonus,...(typeof bookRewarded==="function"?{bookRewarded}:{}),
-  exportBackup,parseBackup,backupSummary,backupDue,
+  exportBackup,parseBackup,backupSummary,backupDue,BookSearch,
   ...(typeof addNote==='function'?{addNote,addQuote,startSession,endSession,setPage}:{})};`,ctx,{filename:'lumaraf-model.js'});
   return ctx.T;
 }
@@ -194,6 +194,48 @@ test('yedek hatırlatması 5 kitaptan sonra ve 30 günde bir çıkar',()=>{
   T.S.prefs.lastBackupAt=new Date().toISOString();
   assert.equal(T.backupDue(),false);
   assert.equal(T.backupDue(T.S,Date.now()+31*24*3600*1000),true);
+});
+
+test('ISBN doğrulaması kontrol hanesine bakar',()=>{
+  const {BookSearch:B}=fresh();
+  assert.equal(B.isIsbn('978-0-306-40615-7'),true);
+  assert.equal(B.isIsbn('9780306406157'),true);
+  assert.equal(B.isIsbn('9780306406158'),false);
+  assert.equal(B.isIsbn('0-306-40615-2'),true);
+  assert.equal(B.isIsbn('Kürk Mantolu Madonna'),false);
+});
+
+test('Google Books ve Open Library yanıtları birleştirilir, aynı kitap bir kez çıkar',async()=>{
+  const T=fresh(), B=T.BookSearch;
+  const google={items:[
+    {volumeInfo:{title:'Kürk Mantolu Madonna',authors:['Sabahattin Ali'],publishedDate:'2004-01-01',industryIdentifiers:[{type:'ISBN_10',identifier:'9750807182'},{type:'ISBN_13',identifier:'9780306406157'}]}},
+    {volumeInfo:{title:'Kürk Mantolu Madonna',authors:['Sabahattin Ali'],pageCount:160}},
+    {volumeInfo:{authors:['Adsız']}}]};
+  const ol={docs:[{title:'Kurk Mantolu Madonna',author_name:['Sabahattin Ali'],number_of_pages_median:177,first_publish_year:1943}]};
+  const seen=[];
+  const res=await B.search('kürk mantolu',{fetchJson:async url=>{seen.push(url);return url.includes('googleapis')?google:ol;}});
+  assert.equal(res.length,1);
+  assert.equal(res[0].pages,160);
+  assert.equal(res[0].isbn,'9780306406157');
+  assert.equal(res[0].year,2004);
+  assert.equal(seen.length,2,'Google 3ten az sonuç verince Open Library de sorulur');
+});
+
+test('ISBN araması isbn alanıyla yapılır; internet yoksa anlaşılır hata verir',async()=>{
+  const B=fresh().BookSearch;
+  const u=B.urls('978-0-306-40615-7');
+  assert.match(u.google,/q=isbn%3A9780306406157$/);
+  assert.match(u.openlibrary,/isbn=9780306406157/);
+  await assert.rejects(B.search('kitap',{fetchJson:async()=>{throw new Error('ağ yok');}}),/İnternete ulaşılamadı/);
+  await assert.rejects(B.search('k'),/en az iki harf/);
+});
+
+test('aramadan gelen ISBN kitaba kaydedilir',()=>{
+  const T=fresh();
+  const {entry}=T.addBook({title:'Kitap',author:'Yazar',isbn:'978-0-306-40615-7'});
+  assert.equal(T.S.books[entry.bookId].isbn,'9780306406157');
+  const {entry:e2}=T.addBook({title:'Kitap 2',author:'Yazar',isbn:'yok'});
+  assert.equal(T.S.books[e2.bookId].isbn,undefined);
 });
 
 module.exports={load,fresh,readBook};

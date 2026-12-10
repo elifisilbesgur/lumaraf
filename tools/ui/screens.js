@@ -18,6 +18,8 @@ const ICON={
   arrow:'<path d="M9 5l7 7-7 7"/>',
   door:'<path d="M5 20V5a1 1 0 011-1h12a1 1 0 011 1v15"/><path d="M3 20h18M15 12h.01"/>',
   save:'<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/>',
+  search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  barcode:'<path d="M4 6v12M7 6v12M10 6v12M14 6v12M16 6v12M20 6v12"/>',
   star:'<path d="M12 4l2.4 5 5.6.6-4.2 3.8 1.2 5.6L12 16.3 7 19l1.2-5.6L4 9.6 9.6 9z"/>',
 };
 const ic=(n,s=20)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
@@ -223,14 +225,26 @@ Sheets.collection=()=>{
 
 /* ----- Ekle ----- */
 UI.form=null;
-function freshForm(kind){ return kind==='media'?{kind:'media',title:'',mkind:'movie',year:'',seasons:'1',status:'watched'}:{kind:'book',title:'',author:'',pages:'',status:'read',color:''}; }
+function freshForm(kind){ UI.search={q:'',status:'idle',results:[],error:''}; return kind==='media'?{kind:'media',title:'',mkind:'movie',year:'',seasons:'1',status:'watched'}:{kind:'book',title:'',author:'',pages:'',status:'read',color:'',isbn:''}; }
+UI.search={q:'',status:'idle',results:[],error:''};
+function searchBlock(){
+  const s=UI.search;
+  const results=s.status==='loading'?`<p class="muted search-note">Aranıyor…</p>`
+    :s.status==='error'?`<p class="note">${esc(s.error)}</p>`
+    :s.status==='done'&&!s.results.length?`<p class="muted search-note">Bulunamadı. Bilgileri aşağıya elle yazabilirsin.</p>`
+    :s.results.length?`<div class="list results">${s.results.map((r,i)=>`<button class="list-row" data-act="pickResult" data-i="${i}"><span class="mini-spine" style="background:${spineColorFor(r.title,r.authors.join(', '))}"></span><span class="grow"><b class="serif">${esc(r.title)}</b><small>${esc(r.authors.join(', ')||'Yazar bilinmiyor')}${r.year?' · '+r.year:''}${r.pages?' · '+r.pages+' sayfa':''}</small></span>${ic('plus',16)}</button>`).join('')}</div><p class="muted small">Kaynak: Google Books ve Open Library. Seçince bilgiler forma dolar; istersen düzeltebilirsin.</p>`:'';
+  return `<div class="search-row"><label class="field grow"><span>Kitap ara <em>ad, yazar ya da ISBN</em></span><input data-input="searchIn" data-enter="runSearch" value="${esc(s.q)}" placeholder="Kürk Mantolu Madonna" autocomplete="off" maxlength="120" enterkeyhint="search" type="search"></label>
+    <button class="icon-btn big" data-act="runSearch" aria-label="Ara">${ic('search')}</button>
+    ${Native.available()?`<button class="icon-btn big" data-act="scanIsbn" aria-label="Barkod okut">${ic('barcode')}</button>`:''}</div>${results}`;
+}
 Sheets.add=({kind})=>{
   if(!UI.form||UI.form.kind!==(kind||UI.form.kind)) UI.form=freshForm(kind||'book');
   const f=UI.form;
   const seg=(name,opts)=>`<div class="seg full">${opts.map(([v,l])=>`<button class="${f[name]===v?'on':''}" data-act="formSet" data-k="${name}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const head=sheetHead(f.kind==='book'?'Ne okudun?':'Ne izledin?','YENİ KAYIT')+
     `<div class="seg full kind">${[['book','Kitap'],['media','Film / dizi']].map(([v,l])=>`<button class="${f.kind===v?'on':''}" data-act="formKind" data-v="${v}">${l}</button>`).join('')}</div>`;
-  if(f.kind==='book') return head+`
+  if(f.kind==='book') return head+searchBlock()+`
+    ${f.isbn?`<p class="muted small">ISBN ${esc(f.isbn)} · aramadan dolduruldu</p>`:''}
     <label class="field"><span>Kitabın adı</span><input data-input="formIn" data-k="title" value="${esc(f.title)}" placeholder="Kürk Mantolu Madonna" autocomplete="off" maxlength="140"></label>
     <label class="field"><span>Yazar</span><input data-input="formIn" data-k="author" value="${esc(f.author)}" placeholder="Sabahattin Ali" autocomplete="off" maxlength="100"></label>
     <label class="field"><span>Sayfa sayısı <em>sırtın kalınlığını belirler</em></span><input data-input="formIn" data-k="pages" value="${esc(f.pages)}" inputmode="numeric" placeholder="160" maxlength="5"></label>
@@ -328,6 +342,7 @@ Sheets.settings=()=>sheetHead('Ayarlar')+`
   <div class="card about"><div class="eyebrow small">HAKKINDA</div>
     <p><b>LumaRaf</b> · ${esc(BUILD)}</p>
     <p class="muted">LumaNote 0.5.7 kabuğu üzerine kuruldu. Bütün kayıtların bu telefonda, yerel bir dosyada tutulur; hesap ve sunucu yoktur.</p>
+    <p class="muted">Kitap aradığında yalnızca yazdığın arama metni (ya da okuttuğun ISBN) Google Books ve Open Library'ye gönderilir. Başka hiçbir bilgi telefondan çıkmaz.</p>
     <p class="muted">Yapay zekâ doğrulaması (özet ve test) henüz bağlı değil. Bu sürümde "Okudum" demek kitabı rafa koyar ve geçici olarak ödül verir.</p>
     <p class="muted small">Sesler: yağmur, şömine ve kadife piyano CC0 kayıtlarıdır (Freesound: DBlover, BonnyOrbit, blankie.rest). Gece Notları, Camdaki Damlalar, yumuşak gürültü ve plak çıtırtısı özgün sentezdir.</p>
   </div>`;
@@ -381,7 +396,7 @@ Object.assign(Actions,{
     const f=UI.form;
     if(f.kind==='book'){
       const pages=String(f.pages||'').replace(/\D/g,'');
-      const {entry,existed}=addBook({title:f.title,author:f.author,pages,status:f.status==='read'?'planned':f.status,color:f.color});
+      const {entry,existed}=addBook({title:f.title,author:f.author,pages,status:f.status==='read'?'planned':f.status,color:f.color,isbn:f.isbn});
       persistNow(); UI.form=null;
       if(f.status==='read'){ openSheet('finish',{id:entry.id}); return; }
       closeSheet(); toast(existed?'Bu kitap zaten listende.':f.status==='reading'?'Sehpana koydum. İyi okumalar.':'Okunacaklar yığınına eklendi.');
@@ -394,6 +409,26 @@ Object.assign(Actions,{
       go('home',{room:'tv'}); syncAudio();
     }
   }),
+  searchIn:(d,el)=>{ UI.search.q=el.value; },
+  runSearch:()=>{
+    const q=UI.search.q.trim(); if(!q){ toast('Önce aramak istediğin kitabı yaz.'); return; }
+    const token=UI.search.token=Symbol(); UI.search.status='loading'; UI.search.results=[]; renderSheet();
+    BookSearch.search(q).then(res=>{ if(UI.search.token!==token) return; UI.search.status='done'; UI.search.results=res; },
+      e=>{ if(UI.search.token!==token) return; UI.search.status='error'; UI.search.error=e.message; })
+      .finally(()=>{ if(UI.search.token===token&&UI.sheet&&UI.sheet.name==='add') renderSheet(); });
+  },
+  pickResult:d=>{
+    const r=UI.search.results[Number(d.i)]; if(!r) return;
+    Object.assign(UI.form,{title:r.title,author:r.authors.join(', '),pages:r.pages?String(r.pages):'',isbn:r.isbn||''});
+    UI.search={q:UI.search.q,status:'idle',results:[],error:''}; renderSheet();
+    toast(r.pages?'Bilgiler dolduruldu.':'Bilgiler dolduruldu. Sayfa sayısını sen ekle.');
+  },
+  scanIsbn:()=>{
+    Native.call('scanIsbn',{},{timeout:5*60*1000}).then(code=>{
+      if(!code) return;
+      UI.search.q=code; if(UI.sheet&&UI.sheet.name==='add') Actions.runSearch();
+    },e=>toast('Kamera açılamadı: '+e.message,'warn'));
+  },
   finish:d=>openSheet('finish',{id:d.id}),
   confirmFinish:d=>safe(()=>{
     const r=S.reading.find(x=>x.id===d.id); if(!r) return;
