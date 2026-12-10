@@ -100,16 +100,23 @@ function addBook({title,author,pages,status,color}){
 }
 function startReading(entry){ entry.status='reading'; entry.startedAt=entry.startedAt||nowISO(); }
 function planAgain(entry){ entry.status='planned'; delete entry.startedAt; }
-/* Okudum → rafa. Doğrulama bağlanınca burası özet/test sonucunu bekleyecek (R-DOG-40/41). */
+/* Ödül anahtarı kitabın kimliğine değil adına ve yazarına bağlıdır: kitap silinip yeniden
+   eklendiğinde yeni bir kimlik alır ama aynı anahtara düşer, böylece ödül bir kez verilir.
+   0.1 sürümünün 'book:<id>:…' anahtarları da tanınır. */
+const bookKey=book=>norm(book.title)+'|'+norm((book.authors||[]).join(', '));
+const rewardKeys=(book,part)=>['read:'+bookKey(book)+':'+part,'book:'+book.id+':'+(part==='base'?'read_base':'page_bonus')];
+const bookRewarded=(book,s=S)=>rewardKeys(book,'base').some(k=>hasRef(k,s));
+/* Okudum → rafa. */
 function finishBook(entry){
   const book=S.books[entry.bookId];
   entry.status='read'; entry.finishedAt=nowISO(); entry.readCount=(entry.readCount||0)+1;
-  entry.verification={method:'interim',at:nowISO(),score:null,perfect:false};
-  let gained=0;
-  if(ECONOMY.interimRewards){
-    gained+=award(S,'read_base',ECONOMY.readBase,'book:'+book.id+':read_base');
-    gained+=award(S,'page_bonus',pageBonus(book.pageCount),'book:'+book.id+':page_bonus');
-  }
+  entry.verification={method:'self',at:nowISO()};
+  if(!ECONOMY.interimRewards||bookRewarded(book)) return 0;
+  const [baseKey]=rewardKeys(book,'base'), [pageKey]=rewardKeys(book,'page');
+  let gained=award(S,'read_base',ECONOMY.readBase,baseKey);
+  // Sayfa bonusu 0 olsa bile deftere yazılır; sonradan sayfa sayısıyla yeniden ekleyip bonus almak mümkün olmaz.
+  const pb=pageBonus(book.pageCount);
+  if(!hasRef(pageKey)){ S.ledger.push({id:uid('t'),at:nowISO(),amount:pb,reason:'page_bonus',refKey:pageKey}); gained+=pb; }
   return gained;
 }
 function removeBook(entry){

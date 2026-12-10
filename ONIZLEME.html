@@ -630,16 +630,23 @@ function addBook({title,author,pages,status,color}){
 }
 function startReading(entry){ entry.status='reading'; entry.startedAt=entry.startedAt||nowISO(); }
 function planAgain(entry){ entry.status='planned'; delete entry.startedAt; }
-/* Okudum → rafa. Doğrulama bağlanınca burası özet/test sonucunu bekleyecek (R-DOG-40/41). */
+/* Ödül anahtarı kitabın kimliğine değil adına ve yazarına bağlıdır: kitap silinip yeniden
+   eklendiğinde yeni bir kimlik alır ama aynı anahtara düşer, böylece ödül bir kez verilir.
+   0.1 sürümünün 'book:<id>:…' anahtarları da tanınır. */
+const bookKey=book=>norm(book.title)+'|'+norm((book.authors||[]).join(', '));
+const rewardKeys=(book,part)=>['read:'+bookKey(book)+':'+part,'book:'+book.id+':'+(part==='base'?'read_base':'page_bonus')];
+const bookRewarded=(book,s=S)=>rewardKeys(book,'base').some(k=>hasRef(k,s));
+/* Okudum → rafa. */
 function finishBook(entry){
   const book=S.books[entry.bookId];
   entry.status='read'; entry.finishedAt=nowISO(); entry.readCount=(entry.readCount||0)+1;
-  entry.verification={method:'interim',at:nowISO(),score:null,perfect:false};
-  let gained=0;
-  if(ECONOMY.interimRewards){
-    gained+=award(S,'read_base',ECONOMY.readBase,'book:'+book.id+':read_base');
-    gained+=award(S,'page_bonus',pageBonus(book.pageCount),'book:'+book.id+':page_bonus');
-  }
+  entry.verification={method:'self',at:nowISO()};
+  if(!ECONOMY.interimRewards||bookRewarded(book)) return 0;
+  const [baseKey]=rewardKeys(book,'base'), [pageKey]=rewardKeys(book,'page');
+  let gained=award(S,'read_base',ECONOMY.readBase,baseKey);
+  // Sayfa bonusu 0 olsa bile deftere yazılır; sonradan sayfa sayısıyla yeniden ekleyip bonus almak mümkün olmaz.
+  const pb=pageBonus(book.pageCount);
+  if(!hasRef(pageKey)){ S.ledger.push({id:uid('t'),at:nowISO(),amount:pb,reason:'page_bonus',refKey:pageKey}); gained+=pb; }
   return gained;
 }
 function removeBook(entry){
@@ -1548,7 +1555,7 @@ Sheets.add=({kind})=>{
 Sheets.finish=({id})=>{
   const r=S.reading.find(x=>x.id===id); if(!r) return sheetHead('Bulunamadı');
   const b=S.books[r.bookId], sp=spineFor(b), base=ECONOMY.interimRewards?ECONOMY.readBase:0, pb=ECONOMY.interimRewards?pageBonus(b.pageCount):0;
-  const already=hasRef('book:'+b.id+':read_base');
+  const already=bookRewarded(b);
   return sheetHead('Rafına yerleştir','OKUDUM')+`
     <div class="finish-hero"><span class="big-spine" style="--c:${sp.color};width:${sp.w*5+10}px"></span><div><div class="serif lg">${esc(b.title)}</div><div class="muted">${esc(b.authors.join(', ')||'Yazar yok')}${b.pageCount?' · '+b.pageCount+' sayfa':''}</div></div></div>
     <div class="card verify"><div class="eyebrow small">DOĞRULAMA · YAKINDA</div><p>Yapay zekâ ile <b>özet</b> ya da <b>10 soruluk test</b> adımı bu sürümde henüz bağlı değil. Şimdilik okuduğunu kendin onaylıyorsun; doğrulama eklendiğinde bu ekran o adıma dönüşecek.</p></div>
@@ -1567,7 +1574,7 @@ Sheets.book=({id})=>{
   return sheetHead(esc(b.title),status.toLocaleUpperCase('tr-TR'))+`
     <div class="finish-hero"><span class="big-spine" style="--c:${sp.color};width:${sp.w*5+10}px"></span><div><div class="muted">${esc(b.authors.join(', ')||'Yazar yok')}</div><div class="muted">${b.pageCount?b.pageCount+' sayfa':'Sayfa sayısı yok'}</div>
     <div class="muted">${r.finishedAt?'Bitirdin: '+shortDate(r.finishedAt):r.startedAt?'Başladın: '+shortDate(r.startedAt):'Eklendi: '+shortDate(r.addedAt)}</div>
-    ${r.verification?`<div class="tag">${r.verification.method==='interim'?'Kendi onayın':'Doğrulandı'}</div>`:''}</div></div>
+    ${r.verification?`<div class="tag">${['interim','self'].includes(r.verification.method)?'Kendi onayın':'Doğrulandı'}</div>`:''}</div></div>
     <div class="sheet-actions col">${acts}
       ${UI.confirmDel===id?`<button class="btn wide danger" data-act="delBook" data-id="${id}">Evet, sil</button><p class="note">Kazandığın jetonlar silinmez; kitap yeniden eklenirse ödül tekrar verilmez.</p>`:`<button class="btn wide text" data-act="askDel" data-id="${id}">Kitabı sil</button>`}
     </div>`;

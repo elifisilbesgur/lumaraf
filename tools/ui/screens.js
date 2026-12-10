@@ -250,7 +250,7 @@ Sheets.add=({kind})=>{
 Sheets.finish=({id})=>{
   const r=S.reading.find(x=>x.id===id); if(!r) return sheetHead('Bulunamadı');
   const b=S.books[r.bookId], sp=spineFor(b), base=ECONOMY.interimRewards?ECONOMY.readBase:0, pb=ECONOMY.interimRewards?pageBonus(b.pageCount):0;
-  const already=hasRef('book:'+b.id+':read_base');
+  const already=bookRewarded(b);
   return sheetHead('Rafına yerleştir','OKUDUM')+`
     <div class="finish-hero"><span class="big-spine" style="--c:${sp.color};width:${sp.w*5+10}px"></span><div><div class="serif lg">${esc(b.title)}</div><div class="muted">${esc(b.authors.join(', ')||'Yazar yok')}${b.pageCount?' · '+b.pageCount+' sayfa':''}</div></div></div>
     <div class="card verify"><div class="eyebrow small">DOĞRULAMA · YAKINDA</div><p>Yapay zekâ ile <b>özet</b> ya da <b>10 soruluk test</b> adımı bu sürümde henüz bağlı değil. Şimdilik okuduğunu kendin onaylıyorsun; doğrulama eklendiğinde bu ekran o adıma dönüşecek.</p></div>
@@ -269,7 +269,7 @@ Sheets.book=({id})=>{
   return sheetHead(esc(b.title),status.toLocaleUpperCase('tr-TR'))+`
     <div class="finish-hero"><span class="big-spine" style="--c:${sp.color};width:${sp.w*5+10}px"></span><div><div class="muted">${esc(b.authors.join(', ')||'Yazar yok')}</div><div class="muted">${b.pageCount?b.pageCount+' sayfa':'Sayfa sayısı yok'}</div>
     <div class="muted">${r.finishedAt?'Bitirdin: '+shortDate(r.finishedAt):r.startedAt?'Başladın: '+shortDate(r.startedAt):'Eklendi: '+shortDate(r.addedAt)}</div>
-    ${r.verification?`<div class="tag">${r.verification.method==='interim'?'Kendi onayın':'Doğrulandı'}</div>`:''}</div></div>
+    ${r.verification?`<div class="tag">${['interim','self'].includes(r.verification.method)?'Kendi onayın':'Doğrulandı'}</div>`:''}</div></div>
     <div class="sheet-actions col">${acts}
       ${UI.confirmDel===id?`<button class="btn wide danger" data-act="delBook" data-id="${id}">Evet, sil</button><p class="note">Kazandığın jetonlar silinmez; kitap yeniden eklenirse ödül tekrar verilmez.</p>`:`<button class="btn wide text" data-act="askDel" data-id="${id}">Kitabı sil</button>`}
     </div>`;

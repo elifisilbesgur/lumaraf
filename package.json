@@ -11,6 +11,7 @@
     "start:tunnel": "bash ./TUNEL_ILE_BASLAT.command",
     "build:ui": "node tools/build-ui.cjs",
     "verify": "node tools/verify.cjs",
+    "test": "node --test tools/test-model.cjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
