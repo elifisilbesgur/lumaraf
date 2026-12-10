@@ -1,6 +1,7 @@
-/** Telefon tarafı servisler. Köprü komutları açıkça listelenmiştir; ağ isteği yapılmaz.
+/** Telefon tarafı servisler. Köprü komutları açıkça listelenmiştir; bu katman ağ isteği yapmaz.
  * Kayıt düzeni LumaNote 0.5.7 ile aynıdır: .tmp → .previous → state.json */
 import * as FS from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import type {AudioSettings,BridgeMessage,NativeEvent} from './types';
 import {isRafState} from './types';
 
@@ -60,6 +61,19 @@ export function createNativeServices(options:{emit:(event:NativeEvent)=>void;set
         const volumes:Record<string,number>={};
         for(const [k,v] of Object.entries(p.volumes||{}))volumes[String(k).slice(0,30)]=Math.max(0,Math.min(100,Number(v)||0));
         options.setAudio({playing:!!p.playing,volumes});return true;
+      }
+      case 'exportBackup':{
+        // Yedek dosyası geçici klasöre yazılır, sistemin paylaşma menüsüyle (Dosyalar, Drive, e-posta…) gönderilir.
+        const text=String(p.text||'');
+        if(!text||text.length>15*1024*1024)throw new Error('Yedek dosyası oluşturulamadı.');
+        if(!isRafState((JSON.parse(text)||{}).state))throw new Error('Yedek verisi geçersiz.');
+        const name=String(p.filename||'LumaRaf-yedek.json').replace(/[^\w.-]/g,'_').slice(0,80);
+        if(!FS.cacheDirectory)throw new Error('Geçici klasöre ulaşılamadı.');
+        const uri=`${FS.cacheDirectory}${name}`;
+        await FS.writeAsStringAsync(uri,text);
+        if(!(await Sharing.isAvailableAsync()))throw new Error('Bu cihazda paylaşma kullanılamıyor.');
+        await Sharing.shareAsync(uri,{mimeType:'application/json',UTI:'public.json',dialogTitle:'LumaRaf yedeği'});
+        return true;
       }
       default:throw new Error('Tanınmayan işlem: '+String(message.type).slice(0,40));
     }

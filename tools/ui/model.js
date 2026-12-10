@@ -16,7 +16,7 @@ function freshState(){
     rooms:Object.fromEntries(ROOM_ORDER.map(k=>[k,freshRoom(k)])),
     lastRoom:'reading',
     companion:{itemId:'cat_tabby',name:'Mırnav'},
-    prefs:{ soundOn:true, weather:'rain', sky:'night', animations:true, shelfSort:'date', intro:false }
+    prefs:{ soundOn:true, weather:'rain', sky:'night', animations:true, shelfSort:'date', intro:false, lastBackupAt:null }
   };
   award(s,'welcome',ECONOMY.welcome,'welcome');
   return s;
@@ -204,3 +204,36 @@ function itemIn(room,slot){
   return ITEM[S.rooms[room].slots[slot]];
 }
 function setCompanion(id){ if(!owns(id)) throw new Error('Önce satın almalısın.'); S.companion.itemId=id; }
+
+/* ---------- Yedekleme ---------- */
+const BACKUP_FORMAT=1;
+function backupSummary(s){
+  const reading=Array.isArray(s.reading)?s.reading:[], watch=Array.isArray(s.watch)?s.watch:[];
+  return {books:reading.filter(r=>r&&r.status==='read').length, planned:reading.filter(r=>r&&r.status!=='read').length,
+    media:watch.length, coins:Array.isArray(s.ledger)?s.ledger.reduce((t,x)=>t+(x&&typeof x.amount==='number'?x.amount:0),0):0};
+}
+/* Dışa aktarılan dosya: kayıt + küçük bir özet. Dosya adı tarihli. */
+function exportBackup(s=S){
+  const at=nowISO();
+  const data={app:'lumaraf',format:BACKUP_FORMAT,build:BUILD,exportedAt:at,summary:backupSummary(s),state:JSON.parse(JSON.stringify(s))};
+  const d=new Date(), day=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return {text:JSON.stringify(data,null,1),filename:'LumaRaf-yedek-'+day+'.json',summary:data.summary};
+}
+/* Yedek dosyasını okur ve doğrular. Telefondaki state.json da doğrudan kabul edilir.
+   normalize sayesinde dosya elle bozulmuş olsa bile jeton ya da eşya üretilemez. */
+function parseBackup(text){
+  let data;
+  try{ data=JSON.parse(String(text||'')); }catch{ throw new Error('Bu dosya bir LumaRaf yedeği değil (okunamadı).'); }
+  const raw=data&&data.app==='lumaraf'&&data.state?data.state:data;
+  if(!raw||typeof raw!=='object'||typeof raw.schema!=='number'||!raw.books||typeof raw.books!=='object'||!Array.isArray(raw.reading)||!Array.isArray(raw.ledger))
+    throw new Error('Bu dosya bir LumaRaf yedeği değil.');
+  if(raw.schema>SCHEMA) throw new Error('Bu yedek daha yeni bir LumaRaf sürümüyle alınmış. Önce uygulamayı güncelle.');
+  const state=normalize(raw);
+  return {state,summary:backupSummary(state),exportedAt:data.exportedAt||null};
+}
+/* 5 kitaptan sonra, 30 günden uzun süredir yedek alınmadıysa evde küçük bir hatırlatma çıkar. */
+function backupDue(s=S,now=Date.now()){
+  if(s.reading.filter(r=>r.status==='read').length<5) return false;
+  const last=s.prefs.lastBackupAt?Date.parse(s.prefs.lastBackupAt):0;
+  return !last||now-last>30*24*3600*1000;
+}

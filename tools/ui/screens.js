@@ -17,6 +17,7 @@ const ICON={
   back:'<path d="M15 5l-7 7 7 7"/>',
   arrow:'<path d="M9 5l7 7-7 7"/>',
   door:'<path d="M5 20V5a1 1 0 011-1h12a1 1 0 011 1v15"/><path d="M3 20h18M15 12h.01"/>',
+  save:'<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/>',
   star:'<path d="M12 4l2.4 5 5.6.6-4.2 3.8 1.2 5.6L12 16.3 7 19l1.2-5.6L4 9.6 9.6 9z"/>',
 };
 const ic=(n,s=20)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
@@ -67,6 +68,7 @@ function viewHome(){
     const rd=readingBooks(), plan=plannedBooks().length, read=readBooks().length;
     cards+=rd.map(r=>{const b=S.books[r.bookId];return `<div class="card row-card" data-act="book" data-id="${r.id}"><span class="mini-spine" style="background:${b.spineColor}"></span><div class="grow"><div class="eyebrow small">ŞU AN OKUYORUM</div><div class="serif">${esc(b.title)}</div><div class="muted">${esc(b.authors.join(', ')||'Yazar yok')}${b.pageCount?' · '+b.pageCount+' sayfa':''}</div></div><button class="btn sm" data-act="finish" data-id="${r.id}">Bitirdim</button></div>`;}).join('');
     cards+=`<div class="stats"><div class="stat" data-act="go" data-tab="books"><b>${readThisYear()}</b><span>bu yıl</span></div><div class="stat" data-act="go" data-tab="books"><b>${read}</b><span>rafta</span></div><div class="stat" data-act="go" data-tab="books" data-scroll="#planned"><b>${plan}</b><span>okunacak</span></div></div>`;
+    if(backupDue()) cards+=`<div class="card row-card" data-act="backup"><span class="round-ic">${ic('save')}</span><div class="grow"><div class="serif">Kitaplığını yedekle</div><div class="muted">${read} kitap sadece bu telefonda duruyor${S.prefs.lastBackupAt?' · son yedek '+shortDate(S.prefs.lastBackupAt):''}</div></div>${ic('arrow',18)}</div>`;
     if(!read&&!rd.length) cards+=`<div class="card hint"><div class="serif">Kitaplığın şimdilik boş.</div><p class="muted">Okuduğun bir kitabı ekle; sırtı soldaki rafa yerleşsin. Okumayı planladıkların yerdeki yığında durur.</p><button class="btn" data-act="add" data-kind="book">Kitap ekle</button></div>`;
   } else if(UI.room==='tv'){
     const w=watchingNow();
@@ -318,6 +320,11 @@ Sheets.settings=()=>sheetHead('Ayarlar')+`
     <button class="list-row" data-act="weather"><span class="grow"><b>Hava ve hareket</b><small>Yağmur, kar, gece</small></span>${ic('arrow',16)}</button>
     <button class="list-row" data-act="companion"><span class="grow"><b>Yol arkadaşım</b><small>${esc(S.companion.name)} · ${esc(ITEM[S.companion.itemId].name)}</small></span>${ic('arrow',16)}</button>
   </div>
+  <h2 class="sec">Yedekleme</h2>
+  <div class="list">
+    <button class="list-row" data-act="backup"><span class="grow"><b>Yedeği dışa aktar</b><small>${S.prefs.lastBackupAt?'Son yedek: '+shortDate(S.prefs.lastBackupAt):'Henüz yedek alınmadı'} · tek bir .json dosyası</small></span>${ic('save',18)}</button>
+    <label class="list-row file-row"><span class="grow"><b>Yedekten geri yükle</b><small>Dışa aktardığın dosyayı seç</small></span>${ic('arrow',16)}<input type="file" class="file-input" data-change="restorePick" aria-label="Yedek dosyası seç"></label>
+  </div>
   <div class="card about"><div class="eyebrow small">HAKKINDA</div>
     <p><b>LumaRaf</b> · ${esc(BUILD)}</p>
     <p class="muted">LumaNote 0.5.7 kabuğu üzerine kuruldu. Bütün kayıtların bu telefonda, yerel bir dosyada tutulur; hesap ve sunucu yoktur.</p>
@@ -329,6 +336,15 @@ Sheets.companion=()=>{
   return sheetHead('Yol arkadaşım')+`
     <label class="field"><span>Adı</span><input data-input="catName" value="${esc(S.companion.name)}" maxlength="24"></label>
     <div class="pick-grid">${cats.map(i=>`<button class="pick ${S.companion.itemId===i.id?'sel':''} ${owns(i.id)?'':'locked'}" data-act="${owns(i.id)?'setCat':'item'}" data-id="${i.id}"><div class="thumb cat"><canvas data-thumb="${i.id}"></canvas></div><b>${esc(i.name)}</b><small>${S.companion.itemId===i.id?'Yanında':owns(i.id)?'Sahip':`<i class="coin-dot"></i>${fmt(i.price)}`}</small></button>`).join('')}</div>`;
+};
+Sheets.restore=()=>{
+  const p=UI.restore; if(!p) return sheetHead('Geri yükle');
+  const cur=backupSummary(S), nx=p.summary;
+  const row=(l,a,b)=>`<div><span>${l}</span><b>${fmt(a)} → ${fmt(b)}</b></div>`;
+  return sheetHead('Yedekten geri yükle','YEDEKLEME')+`
+    <p class="muted">${p.exportedAt?shortDate(p.exportedAt)+' tarihli yedek. ':''}Bu telefondaki kayıt, yedekteki kayıtla <b>değiştirilecek</b>. Geri alınamaz.</p>
+    <div class="reward">${row('Raftaki kitaplar',cur.books,nx.books)}${row('Okunacaklar ve okunanlar',cur.planned,nx.planned)}${row('Film ve diziler',cur.media,nx.media)}<div class="tot"><span>Jeton</span><b>${fmt(cur.coins)} → ${fmt(nx.coins)}</b></div></div>
+    <div class="sheet-actions col"><button class="btn wide" data-act="restoreConfirm">Geri yükle</button><button class="btn wide ghost" data-act="backup">Önce şu anki kaydı yedekle</button><button class="btn wide text" data-act="closeSheet">Vazgeç</button></div>`;
 };
 Sheets.welcome=()=>`<div class="welcome">
   <div class="eyebrow small">HOŞ GELDİN</div><h2 class="serif xl">Okudukça<br><em>dolan raflar.</em></h2>
@@ -414,5 +430,26 @@ Object.assign(Actions,{
   soundToggle:()=>{ S.prefs.soundOn=!S.prefs.soundOn; persist(); renderSheet(); syncAudio(); },
   mix:(d,el)=>{ S.rooms[d.room].mix[d.k]=Number(el.value); const em=el.parentElement.querySelector('em'); if(em) em.textContent=el.value+'%'; persist(); clearTimeout(Actions._mixT); Actions._mixT=setTimeout(syncAudio,150); },
   piano:d=>{ S.rooms[d.room].mix.piano=d.v; if(!S.rooms[d.room].mix.pianoVol) S.rooms[d.room].mix.pianoVol=25; persist(); renderSheet(); syncAudio(); },
+  backup:()=>{
+    const b=exportBackup();
+    Native.call('exportBackup',{text:b.text,filename:b.filename},{timeout:10*60*1000}).then(()=>{
+      S.prefs.lastBackupAt=nowISO(); persistNow(); if(UI.sheet&&UI.sheet.name==='settings') renderSheet(); else if(UI.tab==='home') render();
+      toast(Native.available()?'Yedek hazır. Kaydettiğin yeri unutma.':'Yedek indirildi: '+b.filename);
+    },e=>toast('Yedek alınamadı: '+e.message,'warn'));
+  },
+  restorePick:(d,el)=>{
+    const file=el.files&&el.files[0]; el.value=''; if(!file) return;
+    if(file.size>15*1024*1024){ toast('Dosya çok büyük; bu bir LumaRaf yedeği olamaz.','warn'); return; }
+    const reader=new FileReader();
+    reader.onload=()=>safe(()=>{ UI.restore=parseBackup(reader.result); openSheet('restore'); });
+    reader.onerror=()=>toast('Dosya okunamadı.','warn');
+    reader.readAsText(file);
+  },
+  restoreConfirm:()=>safe(()=>{
+    if(!UI.restore) return;
+    S=UI.restore.state; S.prefs.intro=true; S.prefs.lastBackupAt=S.prefs.lastBackupAt||nowISO(); UI.restore=null;
+    persistNow(); closeSheet(); UI.room=S.lastRoom||'reading'; go('home'); syncAudio();
+    toast('Yedek geri yüklendi.');
+  }),
   closeWelcome:()=>{ S.prefs.intro=true; persistNow(); closeSheet(); },
 });

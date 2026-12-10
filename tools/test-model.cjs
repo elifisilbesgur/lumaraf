@@ -21,7 +21,8 @@ function load(){
   vm.runInContext(src+`
 ;globalThis.T={get S(){return S},set S(v){S=v},freshState,normalize,balance,addBook,finishBook,removeBook,startReading,
   addMedia,buy,place,owns,ITEM,ECONOMY,DEFAULT_ITEM,pageBonus,...(typeof bookRewarded==="function"?{bookRewarded}:{}),
-  ...(typeof addNote==='function'?{addNote,addQuote,startSession,endSession,setPage,exportBackup,parseBackup}:{})};`,ctx,{filename:'lumaraf-model.js'});
+  exportBackup,parseBackup,backupSummary,backupDue,
+  ...(typeof addNote==='function'?{addNote,addQuote,startSession,endSession,setPage}:{})};`,ctx,{filename:'lumaraf-model.js'});
   return ctx.T;
 }
 function fresh(){ const T=load(); T.S=T.freshState(); return T; }
@@ -144,6 +145,55 @@ test('film eklemek jeton vermez, aynı film iki kez eklenemez',()=>{
   T.addMedia({title:'Babam ve Oğlum',kind:'movie',status:'watched'});
   assert.equal(T.balance(),bal);
   assert.throws(()=>T.addMedia({title:'babam ve oğlum',kind:'movie'}),/zaten/);
+});
+
+test('yedek dışa aktarılıp geri yüklenince kitaplar ve jetonlar aynen döner',()=>{
+  const T=fresh();
+  readBook(T,{title:'Kitap A',author:'Yazar',pages:300});
+  T.addBook({title:'Kitap B',author:'Yazar',status:'reading'});
+  T.buy('plant_cactus'); T.place('plant_cactus','reading','plant');
+  const b=T.exportBackup();
+  assert.match(b.filename,/^LumaRaf-yedek-\d{4}-\d{2}-\d{2}\.json$/);
+  const T2=fresh();
+  const r=T2.parseBackup(b.text);
+  T2.S=r.state;
+  assert.equal(T2.balance(),T.balance());
+  assert.equal(r.summary.books,1); assert.equal(r.summary.planned,1);
+  assert.equal(T2.S.rooms.reading.slots.plant,'plant_cactus');
+});
+
+test('telefondaki state.json da yedek olarak kabul edilir',()=>{
+  const T=fresh();
+  readBook(T,{title:'Kitap',author:'Yazar'});
+  const r=T.parseBackup(JSON.stringify(T.S));
+  assert.equal(r.summary.books,1);
+});
+
+test('bozuk ya da yabancı dosyalar geri yüklenmez',()=>{
+  const T=fresh();
+  assert.throws(()=>T.parseBackup('merhaba'),/yedeği değil/);
+  assert.throws(()=>T.parseBackup('{"a":1}'),/yedeği değil/);
+  const future=JSON.parse(T.exportBackup().text); future.state.schema=99;
+  assert.throws(()=>T.parseBackup(JSON.stringify(future)),/daha yeni/);
+});
+
+test('elle değiştirilmiş yedekle eşya bedavaya alınamaz',()=>{
+  const T=fresh();
+  const data=JSON.parse(T.exportBackup().text);
+  data.state.rooms.reading.slots.sofa='sofa_cream';
+  const r=T.parseBackup(JSON.stringify(data));
+  assert.equal(r.state.rooms.reading.slots.sofa,T.DEFAULT_ITEM.sofa);
+});
+
+test('yedek hatırlatması 5 kitaptan sonra ve 30 günde bir çıkar',()=>{
+  const T=fresh();
+  for(let i=0;i<4;i++) readBook(T,{title:'K'+i,author:'Y'});
+  assert.equal(T.backupDue(),false);
+  readBook(T,{title:'K5',author:'Y'});
+  assert.equal(T.backupDue(),true);
+  T.S.prefs.lastBackupAt=new Date().toISOString();
+  assert.equal(T.backupDue(),false);
+  assert.equal(T.backupDue(T.S,Date.now()+31*24*3600*1000),true);
 });
 
 module.exports={load,fresh,readBook};

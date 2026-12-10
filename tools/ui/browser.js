@@ -7,6 +7,11 @@ if(!window.ReactNativeWebView){
     async call(type,payload){
       if(type==='load'){ try{ const v=localStorage.getItem(KEY); return v?JSON.parse(v):null; }catch{ return null; } }
       if(type==='save'){ try{ localStorage.setItem(KEY,JSON.stringify(payload.state)); }catch{} return true; }
+      if(type==='exportBackup'){
+        const url=URL.createObjectURL(new Blob([payload.text],{type:'application/json'}));
+        const a=document.createElement('a'); a.href=url; a.download=payload.filename; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),4000); return true;
+      }
       return true;
     }
   };

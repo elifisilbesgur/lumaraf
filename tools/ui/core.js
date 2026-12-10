@@ -26,11 +26,12 @@ function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math
 const Native = {
   _n:0, _wait:new Map(),
   available(){ return !!window.ReactNativeWebView; },
-  call(type,payload={}){
+  // Paylaşma menüsü ya da kamera gibi kullanıcıyı bekleyen işlemler daha uzun süre tanır.
+  call(type,payload={},{timeout=20000}={}){
     if(!this.available() && window.PreviewNative) return window.PreviewNative.call(type,payload);
     return new Promise((resolve,reject)=>{
       const id='m'+(++this._n)+'-'+Date.now();
-      const timer=setTimeout(()=>{this._wait.delete(id);reject(new Error('Telefon yanıt vermedi.'));},20000);
+      const timer=setTimeout(()=>{this._wait.delete(id);reject(new Error('Telefon yanıt vermedi.'));},timeout);
       this._wait.set(id,{resolve,reject,timer});
       window.ReactNativeWebView.postMessage(JSON.stringify({id,type,payload}));
     });
@@ -110,6 +111,10 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{
   const el=e.target.closest('[data-input]'); if(!el) return;
   const fn=Actions[el.dataset.input]; if(fn) fn(el.dataset,el,e);
+});
+document.addEventListener('change',e=>{
+  const el=e.target.closest('[data-change]'); if(!el) return;
+  const fn=Actions[el.dataset.change]; if(fn) fn(el.dataset,el,e);
 });
 Actions.closeSheet=()=>closeSheet();
 Actions.go=d=>go(d.tab,{room:d.room,scrollTo:d.scroll});
